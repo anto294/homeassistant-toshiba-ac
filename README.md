@@ -130,7 +130,7 @@ Toshiba limits requests and locks accounts after failed logins, without saying w
 
 - It logs in only when you send a form, so a restart can never repeat a login.
 - A restart reuses a recent list of units, so it costs one request, for opening the channel, or two after 15 minutes. Running on for 5 minutes adds one more, to correct the list.
-- If Toshiba answers 403 or 429, all requests stop for at least 15 minutes, doubling up to a day, even across restarts. It does not ask for your password in that case.
+- If Toshiba answers 403 or 429, or says "Too many requests" in any refusal, all requests stop for at least 15 minutes, doubling up to a day, even across restarts. It does not ask for your password in that case, and the form does not count it as a wrong password.
 - It stays below 120 requests per hour. Past that, requests and commands wait until the hour ends, so a restart loop cannot go on sending.
 - A token that Toshiba rejected is never sent again, and Home Assistant asks for the password.
 - The form stops after 3 failed logins in an hour on one account.

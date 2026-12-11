@@ -50,6 +50,7 @@ class FakeToshiba:
         self.requests: Counter[str] = Counter()
         self.statuses: dict[str, int] = {}
         self.headers: dict[str, str] = {}
+        self.bodies: dict[str, str] = {}
         self.commands: list[dict[str, Any]] = []
         self.command_answer: Any = {"Status": "Success"}
         self.passwords: list[str] = []
@@ -87,7 +88,9 @@ class FakeToshiba:
         """Count a request, and return the configured refusal."""
         self.requests[name] += 1
         if status := self.statuses.get(name):
-            return web.Response(status=status, headers=self.headers)
+            return web.Response(
+                status=status, headers=self.headers, text=self.bodies.get(name)
+            )
         if name in self.raw_answers:
             return web.Response(
                 text=self.raw_answers[name], content_type="application/json"

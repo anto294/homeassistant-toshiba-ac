@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -38,6 +39,12 @@ BASE_HEADERS = {"Content-Type": "application/json", "User-Agent": ""}
 
 # The WAF answers with 403, and the rate limiter with 429
 BLOCK_STATUSES = frozenset({403, 429})
+
+# The rate limiter also words its refusal, in a body of its own shape, as in
+# {"isSuccess": false, "message": "Too many requests. Try again in 60 seconds."}.
+# It was seen with an older client, whose log did not keep the status.
+RATE_LIMIT_MARKER = "too many requests"
+_RETRY_IN = re.compile(r"try again in (\d+) second", re.IGNORECASE)
 
 
 # ---------------------------
@@ -164,6 +171,37 @@ def _parse_retry_after(value: str | None) -> float | None:
 
 
 # ---------------------------
+#   _rate_limit_wait
+# ---------------------------
+def _rate_limit_wait(
+    status: int, text: str, retry_after: str | None
+) -> tuple[bool, float | None]:
+    """Return whether an answer is a block, and how long it asks to wait.
+
+    A refusal that names the rate limit is a block whatever its status, even a 401
+    or an answer to a login: a block ends by itself, while a rejected token or a
+    failed login costs the account. An accepted answer is never read for the
+    words, since a unit could have them in its name.
+    """
+    if status in BLOCK_STATUSES:
+        return True, _parse_retry_after(retry_after)
+    if status == 200:
+        try:
+            body = json.loads(text)
+        except ValueError:
+            return False, None
+        if not isinstance(body, dict) or body.get("IsSuccess") or body.get("isSuccess"):
+            return False, None
+        text = str(body.get("Message") or body.get("message") or "")
+    if RATE_LIMIT_MARKER not in text.lower():
+        return False, None
+    wait = _parse_retry_after(retry_after)
+    if wait is None and (match := _RETRY_IN.search(text)):
+        wait = float(match.group(1))
+    return True, wait
+
+
+# ---------------------------
 #   _parse_body
 # ---------------------------
 def _parse_body(path: str, text: str) -> dict[str, Any]:
@@ -198,8 +236,9 @@ async def async_login(
         json={"Username": username, "Password": password},
     )
 
-    if status in BLOCK_STATUSES:
-        wait = await guard.async_record_block(_parse_retry_after(retry_after))
+    blocked, asked = _rate_limit_wait(status, text, retry_after)
+    if blocked:
+        wait = await guard.async_record_block(asked)
         raise ToshibaBlockedError(f"Toshiba answered {status} to the login", wait)
 
     if status == 401:
@@ -281,12 +320,13 @@ class ToshibaApi:
             await asyncio.sleep(REQUEST_SPACING_S)
         status, text, retry_after = answer
 
+        blocked, asked = _rate_limit_wait(status, text, retry_after)
+        if blocked:
+            wait = await self._guard.async_record_block(asked)
+            raise ToshibaBlockedError(f"Toshiba answered {status}", wait)
         if status == 401:
             await self._guard.async_reject_token(self._login.access_token)
             raise ToshibaAuthError("Toshiba rejected the token")
-        if status in BLOCK_STATUSES:
-            wait = await self._guard.async_record_block(_parse_retry_after(retry_after))
-            raise ToshibaBlockedError(f"Toshiba answered {status}", wait)
         if status != 200:
             raise ToshibaConnectionError(f"{path}: HTTP {status}")
 

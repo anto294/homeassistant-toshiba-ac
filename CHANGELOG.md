@@ -7,6 +7,15 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- When Toshiba refuses a request with the words "Too many requests", the integration
+  now stops all requests for at least 15 minutes, as it does after an HTTP 429, whatever
+  the status of the answer. Before, it could retry within minutes, ask for the password
+  again after an answer with status 401, or count the refusal on a form as a wrong
+  password. Users of another Toshiba integration have reported this answer since
+  November 2026.
+
 ## [0.2.1] - 2026-12-11
 
 ### Changed

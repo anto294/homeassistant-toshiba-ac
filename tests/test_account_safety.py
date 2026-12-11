@@ -263,6 +263,99 @@ def test_waf_answer_stops_all_requests_across_restarts(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+# The words of Toshiba's rate limiter, as a user's log recorded them
+WORDED_LIMIT = (
+    '{"resObj":null,"isSuccess":false,'
+    '"message":"Too many requests. Try again in 60 seconds.","statusCode":null}'
+)
+
+
+@pytest.mark.parametrize("status", [200, 400, 401, 503])
+def test_worded_rate_limit_stops_all_requests_across_restarts(
+    run_in_hass, status
+) -> None:
+    """The words make a block whatever the status, and never reject the token."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                fake.statuses["mapping"] = status
+                fake.bodies["mapping"] = WORDED_LIMIT
+                await restart(hass, entry)
+                assert entry.state is ConfigEntryState.SETUP_RETRY
+                assert "reauth" not in str(
+                    hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+                )
+                guard = await guard_module.async_get_guard(hass)
+                assert not guard.is_token_rejected(entry.data["access_token"])
+                assert guard._data["blocked_until"] - time.time() >= BLOCK_BASE_S - 5
+                sent = fake.total
+
+                for _ in range(20):
+                    await restart(hass, entry)
+
+                assert fake.total == sent
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("status", [200, 400, 401])
+def test_worded_rate_limit_on_the_form_is_not_a_failed_login(
+    run_in_hass, status
+) -> None:
+    """A refusal of the rate limiter says nothing about the password."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["login"] = status
+            fake.bodies["login"] = WORDED_LIMIT
+            result = await hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": "user"}
+            )
+            for _ in range(3):
+                result = await hass.config_entries.flow.async_configure(
+                    result["flow_id"], dict(ACCOUNT)
+                )
+                assert result["errors"] == {"base": "too_many_attempts"}
+            assert fake.requests["login"] == 1
+            guard = await guard_module.async_get_guard(hass)
+            assert guard._recent_failures(ACCOUNT["username"]) == []
+
+    run_in_hass(scenario)
+
+
+def test_worded_rate_limit_honours_a_longer_wait(run_in_hass) -> None:
+    """A wait in the words counts like a Retry-After header."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                fake.statuses["mapping"] = 400
+                fake.bodies["mapping"] = WORDED_LIMIT.replace("60", "40000")
+                await restart(hass, entry)
+                guard = await guard_module.async_get_guard(hass)
+                assert guard._data["blocked_until"] - time.time() >= 40000 - 5
+
+    run_in_hass(scenario)
+
+
+def test_the_words_in_an_accepted_answer_are_no_block(run_in_hass) -> None:
+    """Only a refusal is read for the words, not the name of a unit."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = [{**FakeToshiba.unit(), "Name": "Too many requests"}]
+            entry = await add_entry(hass)
+            assert entry.state is ConfigEntryState.LOADED
+            guard = await guard_module.async_get_guard(hass)
+            assert not guard._data.get("block_count")
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
 def test_repeated_blocks_wait_longer_and_honour_retry_after(run_in_hass) -> None:
     """The wait doubles, and never undercuts what Toshiba asks for."""
 
