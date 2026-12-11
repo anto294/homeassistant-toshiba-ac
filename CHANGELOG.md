@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.3.0b1] - 2026-12-11
+
+A beta, because the heartbeat values have not yet been seen on the units of the author.
+If you try it, enable the new sensors, and share in an issue what they show, with the
+diagnostics file, which now holds the raw values of the last heartbeat.
+
 ### Added
 
 - Five diagnostic sensors from the heartbeat of each unit: indoor fan speed, indoor coil
