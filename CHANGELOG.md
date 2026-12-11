@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-11
+
 ### Fixed
 
 - When Toshiba refuses a request with the words "Too many requests", the integration
