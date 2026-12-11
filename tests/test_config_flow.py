@@ -109,6 +109,8 @@ def test_reauthentication_keeps_the_device_id(run_in_hass) -> None:
 
         assert result["type"] == "abort"
         assert result["reason"] == "reauth_successful"
+        # Home Assistant words this message, strings.json has no copy of it
+        assert result["translation_domain"] == "homeassistant"
         assert entry.data["device_id"] == device_id
         assert "password" not in entry.data
         assert login.await_args.args[2:] == (
@@ -164,6 +166,8 @@ def test_reconfiguring_updates_the_entry_with_one_login(run_in_hass) -> None:
 
         assert result["type"] == "abort"
         assert result["reason"] == "reconfigure_successful"
+        # Home Assistant words this message, strings.json has no copy of it
+        assert result["translation_domain"] == "homeassistant"
         login.assert_awaited_once()
         assert login.await_args.args[2:] == (
             "new@example.com",

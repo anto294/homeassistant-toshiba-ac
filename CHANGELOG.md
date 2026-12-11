@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- The messages that confirm a reauthentication or a reconfiguration now come from Home
+  Assistant, so they are in every language it has, and not only in the four of this
+  integration.
+
 ### Fixed
 
 - Changing the entity ID of an entity now changes it in place, as Home Assistant does

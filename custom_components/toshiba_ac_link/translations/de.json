@@ -2,8 +2,6 @@
   "config": {
     "abort": {
       "already_configured": "Dieses Toshiba-Konto ist bereits konfiguriert",
-      "reauth_successful": "Erneute Authentifizierung war erfolgreich",
-      "reconfigure_successful": "Die Neukonfiguration war erfolgreich",
       "wrong_account": "Dies ist ein anderes Toshiba-Konto. Um es zu verwenden, füge es als neuen Eintrag hinzu."
     },
     "error": {
