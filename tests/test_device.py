@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 from homeassistant.exceptions import HomeAssistantError
@@ -328,6 +329,135 @@ async def test_a_heartbeat_with_nothing_usable_changes_nothing() -> None:
     await unit.handle_cmd_heartbeat({"iTemp": None, "oTemp": ""})
 
     changed.assert_not_called()
+
+
+# Heartbeats of one indoor unit of a multi-split system, from the debug log in
+# vmvelev/Toshiba-AC-control pull request 21
+HBT_RUNNING = {
+    "iTemp": "16",
+    "oTemp": "00",
+    "fcuTcTemp": "29",
+    "fcuTcjTemp": "29",
+    "fcuFanRpm": "50",
+    "cduTdTemp": "44",
+    "cduTsTemp": "fd",
+    "cduTeTemp": "fd",
+    "cduCompHz": "6b",
+    "cduFanRpm": "00",
+    "cduPmvPulse": "00",
+    "cduIac": "4a",
+}
+# It reported heating, with its fan and compressor stopped
+HBT_STUCK = {
+    **HBT_RUNNING,
+    "fcuTcTemp": "14",
+    "fcuFanRpm": "00",
+    "cduTdTemp": "1c",
+    "cduCompHz": "00",
+    "cduIac": "00",
+}
+# Off, with the outdoor unit idle
+HBT_OFF = {
+    **HBT_RUNNING,
+    "oTemp": "7f",
+    "fcuTcTemp": "15",
+    "fcuFanRpm": "00",
+    "cduTdTemp": "7f",
+    "cduCompHz": "fe",
+    "cduIac": "ff",
+}
+
+
+async def test_a_heartbeat_keeps_its_diagnostic_values() -> None:
+    """The fan speed is in tens of rpm, and the other fields are kept as received."""
+    unit = make_unit()
+    assert unit.ac_heartbeat is None
+    before = datetime.now(UTC)
+
+    await unit.handle_cmd_heartbeat(HBT_RUNNING)
+
+    heartbeat = unit.ac_heartbeat
+    assert heartbeat is not None
+    assert heartbeat.indoor_fan_speed == 800
+    assert heartbeat.indoor_coil_temperature == 41
+    assert heartbeat.compressor_frequency == 107
+    assert heartbeat.compressor_current == 74
+    assert heartbeat.discharge_temperature == 68
+    assert heartbeat.received_at >= before
+    assert heartbeat.raw["fcuFanRpm"] == 80
+    assert heartbeat.raw["cduTsTemp"] == -3
+    assert set(heartbeat.raw) == set(HBT_RUNNING)
+
+
+async def test_a_heartbeat_tells_zero_from_no_data() -> None:
+    """A stopped compressor reads zero, while an idle outdoor unit reads nothing."""
+    unit = make_unit()
+
+    await unit.handle_cmd_heartbeat(HBT_STUCK)
+    heartbeat = unit.ac_heartbeat
+    assert heartbeat is not None
+    assert heartbeat.indoor_fan_speed == 0
+    assert heartbeat.compressor_frequency == 0
+    assert heartbeat.compressor_current == 0
+    assert heartbeat.indoor_coil_temperature == 20
+
+    await unit.handle_cmd_heartbeat(HBT_OFF)
+    heartbeat = unit.ac_heartbeat
+    assert heartbeat is not None
+    assert heartbeat.indoor_coil_temperature == 21
+    assert heartbeat.compressor_frequency is None
+    assert heartbeat.compressor_current is None
+    assert heartbeat.discharge_temperature is None
+    assert heartbeat.raw["cduCompHz"] == 254
+
+
+async def test_heartbeat_temperatures_use_the_encoding_of_the_state() -> None:
+    """126 is -1 °C, -1 means no data, and a missing or bad field is None."""
+    unit = make_unit()
+
+    await unit.handle_cmd_heartbeat(
+        {"cduTdTemp": "7e", "fcuTcTemp": "ff", "cduCompHz": "", "fcuFanRpm": "0102"}
+    )
+
+    heartbeat = unit.ac_heartbeat
+    assert heartbeat is not None
+    assert heartbeat.discharge_temperature == -1
+    assert heartbeat.indoor_coil_temperature is None
+    assert heartbeat.compressor_frequency is None
+    assert heartbeat.indoor_fan_speed is None
+    assert heartbeat.compressor_current is None
+
+
+async def test_every_heartbeat_is_announced_but_changes_the_state_once() -> None:
+    """Entities of the state hear only new temperatures, those of the heartbeat all."""
+    unit = make_unit()
+    changed = MagicMock()
+    heard = MagicMock()
+    unit.on_state_changed_callback.add(changed)
+    unit.on_heartbeat_callback.add(heard)
+
+    await unit.handle_cmd_heartbeat(HBT_RUNNING)
+    await unit.handle_cmd_heartbeat(HBT_RUNNING)
+    await unit.handle_cmd_heartbeat({**HBT_RUNNING, "cduCompHz": "10"})
+
+    changed.assert_called_once_with(unit)
+    assert heard.call_count == 3
+    assert unit.ac_heartbeat is not None
+    assert unit.ac_heartbeat.compressor_frequency == 16
+
+
+async def test_a_heartbeat_without_values_keeps_the_last_one() -> None:
+    """Nothing usable is no news, and must not erase what was known."""
+    unit = make_unit()
+    heard = MagicMock()
+    unit.on_heartbeat_callback.add(heard)
+    await unit.handle_cmd_heartbeat(HBT_RUNNING)
+    last = unit.ac_heartbeat
+
+    await unit.handle_cmd_heartbeat({"Power": "", "iTemp": None})
+
+    assert unit.ac_heartbeat is last
+    heard.assert_called_once_with(unit)
 
 
 async def test_energy_is_reported_when_it_changes() -> None:

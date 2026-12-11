@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 import pytest
@@ -31,6 +33,7 @@ from custom_components.toshiba_ac_link.switch import (
     ToshibaAcSwitchDescription,
 )
 from custom_components.toshiba_ac_link.toshiba.features import ToshibaAcFeatures
+from custom_components.toshiba_ac_link.toshiba.heartbeat import ToshibaAcHeartbeat
 
 from .conftest import async_add_entry, make_device, make_manager
 
@@ -170,6 +173,79 @@ def test_a_new_entity_id_keeps_the_subscriptions(run_in_hass) -> None:
 
         assert hass.states.get("climate.lounge").attributes["temperature"] == 24
         assert hass.states.get("sensor.lounge_energy").state == "500.0"
+
+    run_in_hass(scenario)
+
+
+HEARTBEAT_SENSORS = {
+    "sensor.living_room_indoor_fan_speed": ("indoor_fan_speed", "800", "rpm"),
+    "sensor.living_room_indoor_coil_temperature": (
+        "indoor_coil_temperature",
+        "41",
+        "°C",
+    ),
+    "sensor.living_room_compressor_frequency": ("compressor_frequency", "0", "Hz"),
+    "sensor.living_room_compressor_current": ("compressor_current", "unknown", None),
+    "sensor.living_room_discharge_temperature": ("discharge_temperature", "68", "°C"),
+}
+
+
+def test_heartbeat_sensors_start_disabled_and_show_each_heartbeat(
+    run_in_hass,
+) -> None:
+    """Diagnostic values that few need, unknown until the unit sends them."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        device = make_device()
+        manager = make_manager([device])
+        with patch(
+            "custom_components.toshiba_ac_link.ToshibaAcDeviceManager",
+            return_value=manager,
+        ):
+            entry = await async_add_entry(hass, manager)
+            registry = er.async_get(hass)
+            for entity_id, (key, _, _) in HEARTBEAT_SENSORS.items():
+                entity = registry.async_get(entity_id)
+                assert entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+                assert entity.entity_category is EntityCategory.DIAGNOSTIC
+                assert entity.unique_id == f"unit-1_{key}"
+                assert hass.states.get(entity_id) is None
+                registry.async_update_entity(entity_id, disabled_by=None)
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+
+            for entity_id in HEARTBEAT_SENSORS:
+                assert hass.states.get(entity_id).state == "unknown"
+
+            device.ac_heartbeat = ToshibaAcHeartbeat(
+                received_at=datetime.now(UTC),
+                indoor_fan_speed=800,
+                indoor_coil_temperature=41,
+                compressor_frequency=0,
+                discharge_temperature=68,
+            )
+            for call in device.on_heartbeat_callback.add.call_args_list:
+                call.args[0](device)
+
+            for entity_id, (_, value, unit) in HEARTBEAT_SENSORS.items():
+                state = hass.states.get(entity_id)
+                assert state.state == value
+                assert state.attributes.get("unit_of_measurement") == unit
+
+            # A new entity ID keeps the subscription, as for the other entities
+            registry.async_update_entity(
+                "sensor.living_room_indoor_fan_speed",
+                new_entity_id="sensor.lounge_fan",
+            )
+            await hass.async_block_till_done()
+            device.on_heartbeat_callback.remove.assert_not_called()
+            assert hass.states.get("sensor.lounge_fan").state == "800"
+
+            await hass.config_entries.async_unload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert device.on_heartbeat_callback.remove.call_count == len(
+                HEARTBEAT_SENSORS
+            )
 
     run_in_hass(scenario)
 

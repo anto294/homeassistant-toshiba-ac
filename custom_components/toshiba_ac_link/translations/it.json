@@ -66,6 +66,21 @@
       },
       "outdoor_temperature": {
         "name": "Temperatura esterna"
+      },
+      "indoor_fan_speed": {
+        "name": "Velocità della ventola interna"
+      },
+      "indoor_coil_temperature": {
+        "name": "Temperatura della batteria interna"
+      },
+      "compressor_frequency": {
+        "name": "Frequenza del compressore"
+      },
+      "compressor_current": {
+        "name": "Corrente del compressore"
+      },
+      "discharge_temperature": {
+        "name": "Temperatura di mandata"
       }
     },
     "switch": {

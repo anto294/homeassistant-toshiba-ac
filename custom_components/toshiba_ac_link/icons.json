@@ -16,6 +16,17 @@
                 }
             }
         },
+        "sensor": {
+            "compressor_current": {
+                "default": "mdi:current-ac"
+            },
+            "compressor_frequency": {
+                "default": "mdi:sine-wave"
+            },
+            "indoor_fan_speed": {
+                "default": "mdi:fan"
+            }
+        },
         "switch": {
             "8_degc_mode": {
                 "default": "mdi:snowflake-melt"

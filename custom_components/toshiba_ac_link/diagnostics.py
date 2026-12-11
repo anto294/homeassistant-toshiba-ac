@@ -61,6 +61,15 @@ async def async_get_config_entry_diagnostics(
                 "ac_temperature": device.ac_temperature,
                 "ac_indoor_temperature": device.ac_indoor_temperature,
                 "ac_outdoor_temperature": device.ac_outdoor_temperature,
+                # Undocumented values, so their raw form helps to read them
+                "ac_heartbeat": (
+                    {
+                        "received_at": device.ac_heartbeat.received_at.isoformat(),
+                        "raw": dict(device.ac_heartbeat.raw),
+                    }
+                    if device.ac_heartbeat
+                    else None
+                ),
                 "ac_fan_mode": device.ac_fan_mode.name if device.ac_fan_mode else None,
                 "ac_swing_mode": (
                     device.ac_swing_mode.name if device.ac_swing_mode else None

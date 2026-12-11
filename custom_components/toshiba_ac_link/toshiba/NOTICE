@@ -13,4 +13,5 @@ device.py is based on the library's device/__init__.py, with its transport
 replaced, turn_on_in_mode added, and per-axis swing commands kept when the merit string
 does not declare their positions. Entering and leaving 8 °C mode also send a target, and the
 earlier target is kept for one visit to that mode. A status or mode outside the unit's
-features is refused with HomeAssistantError only if the command sets it.
+features is refused with HomeAssistantError only if the command sets it. It keeps the
+last heartbeat, with on_heartbeat_callback for every heartbeat that has a value.

@@ -60,6 +60,21 @@
       },
       "indoor_temperature": {
         "name": "Innentemperatur"
+      },
+      "indoor_fan_speed": {
+        "name": "Drehzahl des Innenventilators"
+      },
+      "indoor_coil_temperature": {
+        "name": "Temperatur des inneren Wärmetauschers"
+      },
+      "compressor_frequency": {
+        "name": "Verdichterfrequenz"
+      },
+      "compressor_current": {
+        "name": "Verdichterstrom"
+      },
+      "discharge_temperature": {
+        "name": "Druckgastemperatur"
       }
     },
     "select": {

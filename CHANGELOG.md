@@ -7,6 +7,15 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Five diagnostic sensors from the heartbeat of each unit: indoor fan speed, indoor coil
+  temperature, compressor frequency, compressor current and discharge temperature. They
+  show whether a unit that reports heating or cooling is really running. They start
+  disabled, and are unknown until a heartbeat brings a value. Their meaning comes from
+  comparisons on real units by another project, and Toshiba documents none of it.
+- The diagnostics file holds the raw values of the last heartbeat of each unit.
+
 ## [0.2.2] - 2026-12-11
 
 ### Fixed

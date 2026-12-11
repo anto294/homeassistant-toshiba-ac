@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 import inspect
 import logging
 import struct
@@ -28,6 +29,7 @@ from homeassistant.exceptions import HomeAssistantError
 from ..const import DOMAIN
 from .fcu_state import ToshibaAcFcuState
 from .features import ToshibaAcFeatures
+from .heartbeat import ToshibaAcHeartbeat
 from .properties import (
     ToshibaAcAirPureIon,
     ToshibaAcDeviceEnergyConsumption,
@@ -124,7 +126,11 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         self._on_energy_consumption_changed_callback: ToshibaAcCallback[
             ToshibaAcDevice
         ] = ToshibaAcCallback()
+        self._on_heartbeat_callback: ToshibaAcCallback[ToshibaAcDevice] = (
+            ToshibaAcCallback()
+        )
         self._ac_energy_consumption: ToshibaAcDeviceEnergyConsumption | None = None
+        self._ac_heartbeat: ToshibaAcHeartbeat | None = None
         self._target_before_8c: int | None = None
 
     @property
@@ -149,10 +155,12 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         await self.on_state_changed_callback(self)
 
     async def handle_cmd_heartbeat(self, payload: dict[str, Any]) -> None:
-        """Read the temperatures of a heartbeat.
+        """Read the temperatures and the diagnostic values of a heartbeat.
 
         Each value is one hex byte, but the cloud can send an empty one, which must
-        not lose the others. Temperatures are signed.
+        not lose the others. Temperatures are signed. The state only changes with
+        the temperatures, while the heartbeat callbacks hear every heartbeat that
+        has a value, since its arrival tells that the values are fresh.
         """
         data: dict[str, int] = {}
         for key, value in payload.items():
@@ -162,8 +170,12 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
                     data[key] = struct.unpack("b" if "Temp" in key else "B", raw)[0]
             except (TypeError, ValueError):
                 continue
-        if data and self.fcu_state.update_from_hbt(data):
+        if not data:
+            return
+        self._ac_heartbeat = ToshibaAcHeartbeat.from_data(data, datetime.now(UTC))
+        if self.fcu_state.update_from_hbt(data):
             await self.state_changed()
+        await self.on_heartbeat_callback(self)
 
     async def handle_update_ac_energy_consumption(
         self, val: ToshibaAcDeviceEnergyConsumption
@@ -464,6 +476,16 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
     def on_state_changed_callback(self) -> ToshibaAcCallback[ToshibaAcDevice]:
         """Return the callbacks for a change of the state or the connection."""
         return self._on_state_changed_callback
+
+    @property
+    def ac_heartbeat(self) -> ToshibaAcHeartbeat | None:
+        """Return the last heartbeat, or None before the first one."""
+        return self._ac_heartbeat
+
+    @property
+    def on_heartbeat_callback(self) -> ToshibaAcCallback[ToshibaAcDevice]:
+        """Return the callbacks for every heartbeat."""
+        return self._on_heartbeat_callback
 
     @property
     def on_energy_consumption_changed_callback(

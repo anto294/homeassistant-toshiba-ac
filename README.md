@@ -97,6 +97,7 @@ Each unit becomes a device. An entity only exists if the unit has the function.
 | Indoor temperature | Sensor | Disabled at first on new units, because the climate entity shows the same value. To use it, select **Enable** in the settings of the entity |
 | Outdoor temperature | Sensor | Unavailable while the outdoor unit reports nothing |
 | Energy consumption | Sensor | In Wh since the start of the year. Works with the Energy dashboard |
+| Indoor fan speed, indoor coil temperature, compressor frequency, compressor current, discharge temperature | Sensor | Diagnostic, disabled at first. See [Heartbeat values](#heartbeat-values) |
 | Self cleaning | Binary sensor | On while the unit is cleaning itself, which can start when you turn it off after at least 30 minutes in cool or dry, and ends by itself. The climate entity shows off during this time, while the Toshiba app shows on. In the app, a second off stops the cleaning early. `climate.turn_off` sends the same command, but this has not been tried on a real unit |
 | Outdoor unit silent mode | Select | Off, Silent 1, Silent 2 |
 | Fireplace mode | Select | Off, Fireplace 1, Fireplace 2 |
@@ -107,6 +108,20 @@ Each unit becomes a device. An entity only exists if the unit has the function.
 | Wireless LED | Switch | Configuration entity, also works while the unit is off |
 
 Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole degrees. Except for the wireless LED, switches and selects are unavailable when they do not apply, such as while the unit is off or in a mode that does not allow them. So on a unit that is off, most of them are unavailable, which is normal. Which functions a unit has comes from the data that Toshiba reports for it.
+
+### Heartbeat values
+
+Each unit sends a heartbeat now and then, at irregular times, often minutes apart. Besides the temperatures it tells what the unit is really doing, which helps to spot a unit that reports heating or cooling but does not run: its fan and compressor stay at 0, and its coil stays at room temperature. These sensors start disabled. To use one, select **Enable** in the settings of the entity.
+
+| Sensor | Unit | Meaning |
+|---|---|---|
+| Indoor fan speed | rpm | The speed of the indoor fan. Toshiba sends tens of rpm, so the value is a guess from typical fans |
+| Indoor coil temperature | °C | The heat exchanger of the indoor unit. Warm while heating, cold while cooling |
+| Compressor frequency | Hz | 0 while the compressor is stopped |
+| Compressor current | None | The value as Toshiba sends it. Its unit is unknown |
+| Discharge temperature | °C | The refrigerant leaving the compressor |
+
+Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. A sensor shows unknown until the first heartbeat after a start, and while the unit sends no value for it, such as the compressor of an idle outdoor unit. Not every unit sends every value, and they have not yet been seen on the units in [Tested units](#tested-units). The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
 
 An entity ID comes from the name of the unit in the app and the name of the entity in the language of your Home Assistant, and can start with the area of the unit. For example, the same switch can be `switch.living_room_eco_mode`, `switch.clima_soggiorno_modalita_eco` or `switch.soggiorno_clima_soggiorno_modalita_eco`. Check yours under **Settings → Devices & services**, also when you copy the examples below.
 
@@ -329,7 +344,7 @@ Toshiba AC Link exists thanks to the work of these people and projects:
 | [h4de5/home-assistant-toshiba_ac](https://github.com/h4de5/home-assistant-toshiba_ac) | h4de5 and [its contributors](https://github.com/h4de5/home-assistant-toshiba_ac/graphs/contributors), including Thibaut Etienne, Julie Koubova, Kamil Sroka, Andreas Pauschenwein, albaintor, Tom Lagodzinski and Sebastiaan Dammann | The original integration, which this project started as a fork of: its entities, forms and translations. GPL-3.0 |
 | [vmvelev/home-assistant-toshiba_ac](https://github.com/vmvelev/home-assistant-toshiba_ac) | Venelin Velev | Reauthentication, stored tokens, indoor temperature, self cleaning, wireless LED, horizontal swing and many fixes. GPL-3.0 |
 | [KaSroka/Toshiba-AC-control](https://github.com/KaSroka/Toshiba-AC-control) | Kamil Sroka | The original library, and the understanding of the protocol that all of these projects rest on. Apache-2.0 |
-| [vmvelev/Toshiba-AC-control](https://github.com/vmvelev/Toshiba-AC-control) (`toshiba-ac-community`) | Venelin Velev | Its fork of that library. The decoding of the state and features of a unit in [`toshiba/`](custom_components/toshiba_ac_link/toshiba/) comes from it, and `device.py` is based on it. Apache-2.0, see [`NOTICE`](custom_components/toshiba_ac_link/toshiba/NOTICE) |
+| [vmvelev/Toshiba-AC-control](https://github.com/vmvelev/Toshiba-AC-control) (`toshiba-ac-community`) | Venelin Velev | Its fork of that library. The decoding of the state and features of a unit in [`toshiba/`](custom_components/toshiba_ac_link/toshiba/) comes from it, and `device.py` is based on it. Apache-2.0, see [`NOTICE`](custom_components/toshiba_ac_link/toshiba/NOTICE). The meaning of the heartbeat values comes from [its pull request 21](https://github.com/vmvelev/Toshiba-AC-control/pull/21) by Ivan Srdić |
 | [christoh/FroniusMonitor](https://github.com/christoh/FroniusMonitor) | christoh | Its public code shows how the current Toshiba channel works: the endpoints and message fields of Web PubSub and of commands. Only these facts were used, none of its code, which is under AGPL-3.0 |
 
 Thank you all. Thanks also to everyone who reported problems and tested units in those projects.

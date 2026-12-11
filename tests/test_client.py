@@ -100,6 +100,33 @@ def test_a_heartbeat_updates_the_temperatures(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+def test_a_heartbeat_reaches_the_diagnostics(run_in_hass) -> None:
+    """Its raw values help to read what a unit sends, and hold nothing private."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            unit = await the_unit(entry)
+            result = await async_get_config_entry_diagnostics(hass, entry)
+            assert result["devices"][0]["ac_heartbeat"] is None
+
+            await fake.publish(
+                "CMD_HEARTBEAT",
+                {"iTemp": "15", "fcuFanRpm": "50", "cduCompHz": "fe"},
+            )
+            await wait_until(lambda: unit.ac_heartbeat is not None)
+
+            assert unit.ac_heartbeat.indoor_fan_speed == 800
+            assert unit.ac_heartbeat.compressor_frequency is None
+            result = await async_get_config_entry_diagnostics(hass, entry)
+            heartbeat = result["devices"][0]["ac_heartbeat"]
+            assert heartbeat["raw"] == {"iTemp": 21, "fcuFanRpm": 80, "cduCompHz": 254}
+            assert heartbeat["received_at"].endswith("+00:00")
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_bad_frames_do_not_end_the_channel(run_in_hass) -> None:
     """What the cloud sends must never take the connection down."""
 

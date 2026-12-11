@@ -114,6 +114,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.ac_wireless_led = ToshibaAcWirelessLed.ON
     device.ac_horizontal_swing_mode = ToshibaAcHorizontalSwingMode.NONE
     device.ac_energy_consumption = None
+    device.ac_heartbeat = None
     device.supports_independent_swing = False
 
     supported = device.supported

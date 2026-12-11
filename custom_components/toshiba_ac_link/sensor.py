@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime
 import logging
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .toshiba.device import ToshibaAcDevice
+from .toshiba.heartbeat import ToshibaAcHeartbeat
 from .toshiba.properties import (
     ToshibaAcDeviceEnergyConsumption,
 )
@@ -15,9 +18,16 @@ from .toshiba.properties import (
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
+    SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfEnergy, UnitOfTemperature
+from homeassistant.const import (
+    REVOLUTIONS_PER_MINUTE,
+    EntityCategory,
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfTemperature,
+)
 from homeassistant.helpers.typing import StateType
 
 from . import ToshibaConfigEntry
@@ -27,6 +37,57 @@ _LOGGER = logging.getLogger(__name__)
 
 # Updates are pushed, and each command only sends one message to the cloud
 PARALLEL_UPDATES = 0
+
+
+# ---------------------------
+#   ToshibaHeartbeatSensorDescription
+# ---------------------------
+@dataclass(frozen=True, kw_only=True)
+class ToshibaHeartbeatSensorDescription(SensorEntityDescription):
+    """Describe a diagnostic value of the heartbeat."""
+
+    value_fn: Callable[[ToshibaAcHeartbeat], int | None]
+    entity_category: EntityCategory | None = EntityCategory.DIAGNOSTIC
+    # Few users need them, and each heartbeat writes all of them
+    entity_registry_enabled_default: bool = False
+    state_class: SensorStateClass | None = SensorStateClass.MEASUREMENT
+
+
+_HEARTBEAT_SENSORS: tuple[ToshibaHeartbeatSensorDescription, ...] = (
+    ToshibaHeartbeatSensorDescription(
+        key="indoor_fan_speed",
+        translation_key="indoor_fan_speed",
+        native_unit_of_measurement=REVOLUTIONS_PER_MINUTE,
+        value_fn=lambda heartbeat: heartbeat.indoor_fan_speed,
+    ),
+    ToshibaHeartbeatSensorDescription(
+        key="indoor_coil_temperature",
+        translation_key="indoor_coil_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda heartbeat: heartbeat.indoor_coil_temperature,
+    ),
+    ToshibaHeartbeatSensorDescription(
+        key="compressor_frequency",
+        translation_key="compressor_frequency",
+        device_class=SensorDeviceClass.FREQUENCY,
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        value_fn=lambda heartbeat: heartbeat.compressor_frequency,
+    ),
+    ToshibaHeartbeatSensorDescription(
+        # The unit of this value is unknown, so it has none
+        key="compressor_current",
+        translation_key="compressor_current",
+        value_fn=lambda heartbeat: heartbeat.compressor_current,
+    ),
+    ToshibaHeartbeatSensorDescription(
+        key="discharge_temperature",
+        translation_key="discharge_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda heartbeat: heartbeat.discharge_temperature,
+    ),
+)
 
 
 # ---------------------------
@@ -53,6 +114,12 @@ async def async_setup_entry(
         # The outdoor value can be None while the outdoor unit is off
         new_entities.append(ToshibaTempSensor(device, "indoor_temperature"))
         new_entities.append(ToshibaTempSensor(device, "outdoor_temperature"))
+
+        # Whether a unit sends these is only known once a heartbeat arrives
+        new_entities.extend(
+            ToshibaHeartbeatSensor(device, description)
+            for description in _HEARTBEAT_SENSORS
+        )
 
     if new_entities:
         _LOGGER.info("Adding %d sensor entities", len(new_entities))
@@ -158,3 +225,50 @@ class ToshibaTempSensor(ToshibaAcStateEntity, SensorEntity):
     def native_value(self) -> int | None:
         """Return the value reported by the sensor."""
         return self._temperature
+
+
+# ---------------------------
+#   ToshibaHeartbeatSensor
+# ---------------------------
+class ToshibaHeartbeatSensor(ToshibaAcStateEntity, SensorEntity):
+    """Report a diagnostic value of the last heartbeat of the unit."""
+
+    _attr_has_entity_name = True
+    entity_description: ToshibaHeartbeatSensorDescription
+
+    def __init__(
+        self,
+        device: ToshibaAcDevice,
+        description: ToshibaHeartbeatSensorDescription,
+    ) -> None:
+        """Initialize the sensor of the given value."""
+        super().__init__(device)
+        self.entity_description = description
+        self._attr_unique_id = f"{device.ac_unique_id}_{description.key}"
+
+    def _heartbeat_received(self, _device: ToshibaAcDevice) -> None:
+        """Write the state, also when the values did not change."""
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to heartbeats, besides the state and the connection."""
+        await super().async_added_to_hass()
+        self._device.on_heartbeat_callback.add(self._heartbeat_received)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unsubscribe from heartbeats."""
+        self._device.on_heartbeat_callback.remove(self._heartbeat_received)
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep the subscriptions when the user changes the entity ID."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the value of the last heartbeat, or None before the first one."""
+        heartbeat = self._device.ac_heartbeat
+        return (
+            None if heartbeat is None else self.entity_description.value_fn(heartbeat)
+        )

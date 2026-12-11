@@ -9,7 +9,7 @@ How the Toshiba AC Link integration talks to Toshiba.
 | `climate` | Thermostat: HVAC mode, temperature, fan mode, swing, power preset |
 | `binary_sensor` | Self cleaning |
 | `select` | Outdoor unit silent mode, fireplace mode |
-| `sensor` | Indoor temperature, disabled by default on new units, outdoor temperature, energy consumption |
+| `sensor` | Indoor temperature, disabled by default on new units, outdoor temperature, energy consumption, and five diagnostic values of the heartbeat, disabled by default |
 | `switch` | 8 °C mode, air purifier, ECO mode, high power mode, wireless LED |
 
 Entities are created per device and only for features the model actually
@@ -69,6 +69,26 @@ always merged. Measured on two accounts:
   address expires, so addresses are never reused.
 - Heartbeats are irregular: 6 in 20 minutes across 5 units. They say nothing about
   availability, so a ping checks the socket instead.
+
+A heartbeat has one hex byte per field, signed for the fields whose name holds `Temp`,
+with the encoding of the temperatures of the state: 126 is -1 °C, and 127, -128 and -1
+mean no data. In the other fields 254 and 255 mean no data. Besides `iTemp` and `oTemp`,
+`toshiba/heartbeat.py` keeps these, whose meaning comes from
+[vmvelev/Toshiba-AC-control#21](https://github.com/vmvelev/Toshiba-AC-control/pull/21) and
+was not measured here:
+
+| Field | Meaning |
+|-------|---------|
+| `fcuFanRpm` | Indoor fan speed, apparently in tens of rpm |
+| `fcuTcTemp` | Indoor coil temperature |
+| `cduCompHz` | Compressor frequency, in Hz |
+| `cduIac` | Compressor current, of unknown unit |
+| `cduTdTemp` | Discharge temperature |
+
+The others (`fcuTcjTemp`, `cduTsTemp`, `cduTeTemp`, `cduFanRpm`, `cduPmvPulse`) only
+reach the diagnostics. The device keeps the last heartbeat, and `on_heartbeat_callback`
+fires for every heartbeat with a value, while `on_state_changed_callback` only fires when
+`iTemp` or `oTemp` change.
 - A command from this client was echoed within a second, and reached another client in
   about a second. Changes made in the app arrived 90 to 100 seconds after the time in
   their own messages, four times. The cause of the difference is unknown. A command updates the state as soon as Toshiba accepts
@@ -121,6 +141,7 @@ always merged. Measured on two accounts:
 | `toshiba/realtime.py` | The socket, with its reconnection |
 | `toshiba/manager.py` | The account: units, channel, periodic requests |
 | `toshiba/device.py` | One unit, the interface that entities use |
+| `toshiba/heartbeat.py` | The diagnostic values of a heartbeat |
 | `toshiba/fcu_state.py`, `features.py`, `properties.py` | Decoding of the state and the features, from `toshiba-ac-community` under Apache-2.0 (see `toshiba/NOTICE`) |
 
 See [`authentication.md`](authentication.md) for the requests and for what protects the
