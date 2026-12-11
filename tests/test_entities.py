@@ -130,6 +130,50 @@ def test_energy_read_when_added(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+def test_a_new_entity_id_keeps_the_subscriptions(run_in_hass) -> None:
+    """Home Assistant changes an entity ID in place, without adding the entity again.
+
+    A class that unsubscribes in async_will_remove_from_hass must opt in, or each
+    rename would remove and add the entity. Here nothing unsubscribes, and the
+    next update reaches the entity under its new ID.
+    """
+
+    async def scenario(hass: HomeAssistant) -> None:
+        device = make_device()
+        await async_add_entry(hass, make_manager([device]))
+        registry = er.async_get(hass)
+        renamed = {
+            "climate.living_room": "climate.lounge",
+            "switch.living_room_eco_mode": "switch.lounge_eco",
+            "select.living_room_fireplace_mode": "select.lounge_fireplace",
+            "sensor.living_room_outdoor_temperature": "sensor.lounge_outdoor",
+            "sensor.living_room_energy_consumption": "sensor.lounge_energy",
+            "binary_sensor.living_room_self_cleaning": "binary_sensor.lounge_cleaning",
+        }
+
+        for old, new in renamed.items():
+            registry.async_update_entity(old, new_entity_id=new)
+        await hass.async_block_till_done()
+
+        for old, new in renamed.items():
+            assert hass.states.get(old) is None
+            assert hass.states.get(new) is not None
+        device.on_state_changed_callback.remove.assert_not_called()
+        device.on_energy_consumption_changed_callback.remove.assert_not_called()
+
+        device.ac_temperature = 24
+        for call in device.on_state_changed_callback.add.call_args_list:
+            call.args[0](device)
+        device.ac_energy_consumption = MagicMock(energy_wh=500.0, since=None)
+        for call in device.on_energy_consumption_changed_callback.add.call_args_list:
+            await call.args[0](device)
+
+        assert hass.states.get("climate.lounge").attributes["temperature"] == 24
+        assert hass.states.get("sensor.lounge_energy").state == "500.0"
+
+    run_in_hass(scenario)
+
+
 def test_self_cleaning_ac_shows_as_off(run_in_hass) -> None:
     """A cleaning unit reports ON, but the user turned it off."""
 

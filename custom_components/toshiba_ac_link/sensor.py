@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 import logging
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .toshiba.device import ToshibaAcDevice
 from .toshiba.properties import (
@@ -104,6 +104,15 @@ class ToshibaEnergySensor(ToshibaAcStateEntity, SensorEntity):
         """Unsubscribe from updates."""
         self._device.on_energy_consumption_changed_callback.remove(self.state_changed)
         await super().async_will_remove_from_hass()
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep the subscriptions when the user changes the entity ID.
+
+        Home Assistant only changes an entity ID in place when the class that has
+        the add and remove hooks, or a subclass of it, defines this method.
+        """
+        super().async_entity_id_changed(old_entity_id)
 
     @property
     def native_value(self) -> StateType | date | datetime:

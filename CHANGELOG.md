@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing the entity ID of an entity now changes it in place, as Home Assistant does
+  for its own integrations since 2026.11, instead of removing the entity and adding it
+  again. Home Assistant 2027.11 drops the old behaviour for integrations that did not
+  move to this.
+
 ## [0.2.0] - 2026-11-07
 
 ### Changed

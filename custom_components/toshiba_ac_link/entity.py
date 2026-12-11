@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .toshiba.device import ToshibaAcDevice
 
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
@@ -52,6 +53,15 @@ class ToshibaAcStateEntity(ToshibaAcEntity):
     async def async_will_remove_from_hass(self) -> None:
         """Call when device is removed from HA."""
         self._device.on_state_changed_callback.remove(self._state_changed)
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep the subscription when the user changes the entity ID.
+
+        Nothing here depends on the entity ID, so Home Assistant can change it in
+        place instead of removing the entity and adding it again.
+        """
+        super().async_entity_id_changed(old_entity_id)
 
     def update_attrs(self) -> None:
         """Call when the Toshiba AC device state changes."""
