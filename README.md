@@ -4,6 +4,8 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/anto294/homeassistant-toshiba-ac/ci.yml?style=plastic)](https://github.com/anto294/homeassistant-toshiba-ac/actions)
 ![Downloads](https://img.shields.io/github/downloads/anto294/homeassistant-toshiba-ac/total?style=plastic)
 
+**Website:** [drsprojects.app/toshiba-ac-link](https://drsprojects.app/toshiba-ac-link/) · **Docs:** [docs.drsprojects.app/toshiba-ac-link](https://docs.drsprojects.app/toshiba-ac-link/)
+
 This integration lets you monitor and control Toshiba air conditioners with a Wi-Fi module or adapter from Home Assistant: mode, temperature, fan, vanes, power presets, comfort functions, temperatures and energy use. It uses the same cloud service and the same realtime channel as the current Toshiba app, with its own client and no other dependencies, and it is built so that restarts of Home Assistant cannot harm your Toshiba account.
 
 > [!NOTE]
