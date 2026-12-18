@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-18
+
 ### Fixed
 
 - A wait that Toshiba writes in a refusal, as in "Try again in 60 seconds", now also
