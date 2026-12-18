@@ -214,6 +214,8 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
                 self._refresh_now.set()
             self._first_connection.set()
         for device in self.devices:
+            if not connected:
+                device.forget_heartbeat()
             self._start_short_task(device.state_changed())
 
     def _handle_message(self, source_id: str, data: dict[str, Any]) -> None:

@@ -267,7 +267,7 @@ class ToshibaHeartbeatSensor(ToshibaAcStateEntity, SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        """Return the value of the last heartbeat, or None before the first one."""
+        """Return the value of the last heartbeat, or None while there is none."""
         heartbeat = self._device.ac_heartbeat
         return (
             None if heartbeat is None else self.entity_description.value_fn(heartbeat)

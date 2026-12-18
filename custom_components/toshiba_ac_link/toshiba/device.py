@@ -177,6 +177,15 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             await self.state_changed()
         await self.on_heartbeat_callback(self)
 
+    def forget_heartbeat(self) -> None:
+        """Drop the last heartbeat, which a lost channel makes too old to show.
+
+        The state gets a fresh list after a reconnection, but nothing can ask for
+        a heartbeat, and the next one can be many minutes away. Until then, what
+        the compressor did before the loss must not look like what it does now.
+        """
+        self._ac_heartbeat = None
+
     async def handle_update_ac_energy_consumption(
         self, val: ToshibaAcDeviceEnergyConsumption
     ) -> None:
@@ -479,7 +488,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
 
     @property
     def ac_heartbeat(self) -> ToshibaAcHeartbeat | None:
-        """Return the last heartbeat, or None before the first one."""
+        """Return the last heartbeat, or None before the first one on this connection."""
         return self._ac_heartbeat
 
     @property

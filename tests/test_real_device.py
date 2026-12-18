@@ -324,6 +324,39 @@ def test_the_energy_sensor_follows_the_connection(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+def test_a_lost_channel_forgets_the_heartbeat(run_in_hass) -> None:
+    """What a unit did before the loss says nothing about what it does after it."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            frequency = "sensor.living_room_compressor_frequency"
+            with patch(f"{REALTIME}.RETRY_MIN_S", 0.05):
+                entry = await add_real_entry(hass)
+                er.async_get(hass).async_update_entity(frequency, disabled_by=None)
+                await hass.config_entries.async_reload(entry.entry_id)
+                await hass.async_block_till_done()
+                unit = await the_unit(entry)
+                await wait_until(lambda: unit.connected)
+                assert hass.states.get(frequency).state == "unknown"
+
+                await fake.publish("CMD_HEARTBEAT", {"cduCompHz": "6b"})
+                await wait_until(lambda: hass.states.get(frequency).state == "107")
+
+                await fake.sockets[-1].close()
+                await wait_until(
+                    lambda: hass.states.get(frequency).state == "unavailable"
+                )
+                await wait_until(lambda: hass.states.get(frequency).state == "unknown")
+                assert unit.connected
+                assert unit.ac_heartbeat is None
+
+                await fake.publish("CMD_HEARTBEAT", {"cduCompHz": "00"})
+                await wait_until(lambda: hass.states.get(frequency).state == "0")
+                await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_set_temperature_applies_the_hvac_mode_too(run_in_hass) -> None:
     """The action accepts a mode, which used to be dropped without a word."""
 

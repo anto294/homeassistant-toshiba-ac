@@ -86,7 +86,8 @@ was not measured here:
 | `cduTdTemp` | Discharge temperature |
 
 The others (`fcuTcjTemp`, `cduTsTemp`, `cduTeTemp`, `cduFanRpm`, `cduPmvPulse`) only
-reach the diagnostics. The device keeps the last heartbeat, and `on_heartbeat_callback`
+reach the diagnostics. The device keeps the last heartbeat until the channel is lost,
+since nothing can ask for a fresh one after a reconnection, and `on_heartbeat_callback`
 fires for every heartbeat with a value, while `on_state_changed_callback` only fires when
 `iTemp` or `oTemp` change.
 - A command from this client was echoed within a second, and reached another client in

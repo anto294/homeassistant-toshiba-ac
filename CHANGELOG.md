@@ -12,6 +12,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - A wait that Toshiba writes in a refusal, as in "Try again in 60 seconds", now also
   counts when the answer is an HTTP 403 or 429, and a shorter `Retry-After` header no
   longer replaces it. The integration waits for the longer of the two.
+- The heartbeat sensors of 0.3.0b1 no longer show a value from before the connection
+  to Toshiba was lost. They are unknown until the next heartbeat, so a compressor that
+  stopped meanwhile does not look as if it were still running.
 
 ## [0.3.0b1] - 2026-12-11
 

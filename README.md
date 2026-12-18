@@ -123,7 +123,7 @@ Each unit sends a heartbeat now and then, at irregular times, often minutes apar
 | Compressor current | None | The value as Toshiba sends it. Its unit is unknown |
 | Discharge temperature | °C | The refrigerant leaving the compressor |
 
-Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. A sensor shows unknown until the first heartbeat after a start, and while the unit sends no value for it, such as the compressor of an idle outdoor unit. Not every unit sends every value, and they have not yet been seen on the units in [Tested units](#tested-units). The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
+Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it, such as the compressor of an idle outdoor unit. Not every unit sends every value, and they have not yet been seen on the units in [Tested units](#tested-units). The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
 
 An entity ID comes from the name of the unit in the app and the name of the entity in the language of your Home Assistant, and can start with the area of the unit. For example, the same switch can be `switch.living_room_eco_mode`, `switch.clima_soggiorno_modalita_eco` or `switch.soggiorno_clima_soggiorno_modalita_eco`. Check yours under **Settings → Devices & services**, also when you copy the examples below.
 
