@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.3.0b2] - 2026-12-18
+
+A beta, like 0.3.0b1: the heartbeat values have not yet been seen on the units of the
+author, so reports of what the sensors and the diagnostics file show are welcome. The
+first fix is also in 0.2.3.
+
 ### Fixed
 
 - A wait that Toshiba writes in a refusal, as in "Try again in 60 seconds", now also
@@ -30,6 +36,14 @@ diagnostics file, which now holds the raw values of the last heartbeat.
   disabled, and are unknown until a heartbeat brings a value. Their meaning comes from
   comparisons on real units by another project, and Toshiba documents none of it.
 - The diagnostics file holds the raw values of the last heartbeat of each unit.
+
+## [0.2.3] - 2026-12-18
+
+### Fixed
+
+- A wait that Toshiba writes in a refusal, as in "Try again in 60 seconds", now also
+  counts when the answer is an HTTP 403 or 429, and a shorter `Retry-After` header no
+  longer replaces it. The integration waits for the longer of the two.
 
 ## [0.2.2] - 2026-12-11
 
