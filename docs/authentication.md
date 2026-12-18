@@ -85,8 +85,8 @@ restart starts with what it knew, so restarting cannot reset them.
 | Situation | Reaction |
 |-----------|----------|
 | More than 120 requests in an hour | No request until the hour ends |
-| HTTP 403 or 429 | No request at all for 15 minutes, doubling up to a day, or longer if `Retry-After` says so. Setup waits with `retry_after`, and asks for no password |
-| A refusal of any status that says "Too many requests", as `{"isSuccess": false, "message": "Too many requests. Try again in 60 seconds."}` | The same as a 429, with the wait in the message taken as `Retry-After`. It comes before a 401, so the token stays, and on a form it is not a failed login. An accepted answer is never read for these words |
+| HTTP 403 or 429 | No request at all for 15 minutes, doubling up to a day, or longer if `Retry-After` or a "Try again in N seconds" in the answer says so, whichever is longer. Setup waits with `retry_after`, and asks for no password |
+| A refusal of any status that says "Too many requests", as `{"isSuccess": false, "message": "Too many requests. Try again in 60 seconds."}` | The same as a 429, with the longer of the wait in the message and `Retry-After`. It comes before a 401, so the token stays, and on a form it is not a failed login. An accepted answer is never read for these words |
 | HTTP 401 | The token is never sent again, and Home Assistant asks for the password |
 | A token that says it expired | The same, without a request |
 | 3 failed logins in an hour on one account | The form says to try later, and sends nothing |

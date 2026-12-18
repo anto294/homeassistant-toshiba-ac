@@ -325,14 +325,26 @@ def test_worded_rate_limit_on_the_form_is_not_a_failed_login(
     run_in_hass(scenario)
 
 
-def test_worded_rate_limit_honours_a_longer_wait(run_in_hass) -> None:
-    """A wait in the words counts like a Retry-After header."""
+@pytest.mark.parametrize(
+    ("status", "headers"),
+    [
+        (400, {}),
+        (403, {}),
+        (429, {}),
+        (400, {"Retry-After": "0"}),
+        (429, {"Retry-After": "30"}),
+        (429, {"Retry-After": "nan"}),
+    ],
+)
+def test_worded_rate_limit_honours_a_longer_wait(run_in_hass, status, headers) -> None:
+    """A wait in the words counts for every block, and no header shortens it."""
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
-                fake.statuses["mapping"] = 400
+                fake.statuses["mapping"] = status
+                fake.headers = headers
                 fake.bodies["mapping"] = WORDED_LIMIT.replace("60", "40000")
                 await restart(hass, entry)
                 guard = await guard_module.async_get_guard(hass)

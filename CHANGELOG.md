@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- A wait that Toshiba writes in a refusal, as in "Try again in 60 seconds", now also
+  counts when the answer is an HTTP 403 or 429, and a shorter `Retry-After` header no
+  longer replaces it. The integration waits for the longer of the two.
+
 ## [0.3.0b1] - 2026-12-11
 
 A beta, because the heartbeat values have not yet been seen on the units of the author.
