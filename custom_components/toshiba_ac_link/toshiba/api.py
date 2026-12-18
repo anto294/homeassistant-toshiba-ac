@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import json
 import logging
+import math
 import re
 import time
 from typing import Any
@@ -165,9 +166,11 @@ async def _async_send(
 def _parse_retry_after(value: str | None) -> float | None:
     """Return seconds from a Retry-After header. Its date form is not worth handling."""
     try:
-        return float(value) if value else None
+        wait = float(value) if value else None
     except ValueError:
         return None
+    # "nan" is a float too, and would hide any other wait it is compared with
+    return None if wait is None or math.isnan(wait) else wait
 
 
 # ---------------------------
@@ -182,9 +185,10 @@ def _rate_limit_wait(
     or an answer to a login: a block ends by itself, while a rejected token or a
     failed login costs the account. An accepted answer is never read for the
     words, since a unit could have them in its name.
+
+    The wait is the longer of the Retry-After header and the one in the words,
+    for every block: a header of 0 must not shorten what the words ask.
     """
-    if status in BLOCK_STATUSES:
-        return True, _parse_retry_after(retry_after)
     if status == 200:
         try:
             body = json.loads(text)
@@ -193,12 +197,12 @@ def _rate_limit_wait(
         if not isinstance(body, dict) or body.get("IsSuccess") or body.get("isSuccess"):
             return False, None
         text = str(body.get("Message") or body.get("message") or "")
-    if RATE_LIMIT_MARKER not in text.lower():
+    if status not in BLOCK_STATUSES and RATE_LIMIT_MARKER not in text.lower():
         return False, None
-    wait = _parse_retry_after(retry_after)
-    if wait is None and (match := _RETRY_IN.search(text)):
-        wait = float(match.group(1))
-    return True, wait
+    waits = [_parse_retry_after(retry_after)]
+    if match := _RETRY_IN.search(text):
+        waits.append(float(match.group(1)))
+    return True, max((wait for wait in waits if wait is not None), default=None)
 
 
 # ---------------------------
