@@ -85,6 +85,10 @@ was not measured here:
 | `cduIac` | Compressor current, of unknown unit |
 | `cduTdTemp` | Discharge temperature |
 
+Measured on 5 model 2 units that were off: every heartbeat held all twelve fields,
+with no data in each of the ten besides `iTemp` and `oTemp`, and each unit sent one
+about every 15 minutes. What a running unit sends is still unmeasured.
+
 The others (`fcuTcjTemp`, `cduTsTemp`, `cduTeTemp`, `cduFanRpm`, `cduPmvPulse`) only
 reach the diagnostics. The device keeps the last heartbeat until the channel is lost,
 since nothing can ask for a fresh one after a reconnection, and `on_heartbeat_callback`

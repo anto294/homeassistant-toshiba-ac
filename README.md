@@ -113,7 +113,7 @@ Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole 
 
 ### Heartbeat values
 
-Each unit sends a heartbeat now and then, at irregular times, often minutes apart. Besides the temperatures it tells what the unit is really doing, which helps to spot a unit that reports heating or cooling but does not run: its fan and compressor stay at 0, and its coil stays at room temperature. These sensors start disabled. To use one, select **Enable** in the settings of the entity.
+Each unit sends a heartbeat now and then, about every 15 minutes on the units of the author. Besides the temperatures it tells what the unit is really doing, which helps to spot a unit that reports heating or cooling but does not run: its fan and compressor stay at 0, and its coil stays at room temperature. These sensors start disabled. To use one, select **Enable** in the settings of the entity.
 
 | Sensor | Unit | Meaning |
 |---|---|---|
@@ -123,7 +123,7 @@ Each unit sends a heartbeat now and then, at irregular times, often minutes apar
 | Compressor current | None | The value as Toshiba sends it. Its unit is unknown |
 | Discharge temperature | °C | The refrigerant leaving the compressor |
 
-Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it, such as the compressor of an idle outdoor unit. Not every unit sends every value, and they have not yet been seen on the units in [Tested units](#tested-units). The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
+Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it. On the model 2 units in [Tested units](#tested-units), a unit that is off sends no value for any of the five, so they are unknown while it is off. What they show on a running unit has not been seen yet, and other units may not send every value. The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
 
 An entity ID comes from the name of the unit in the app and the name of the entity in the language of your Home Assistant, and can start with the area of the unit. For example, the same switch can be `switch.living_room_eco_mode`, `switch.clima_soggiorno_modalita_eco` or `switch.soggiorno_clima_soggiorno_modalita_eco`. Check yours under **Settings → Devices & services**, also when you copy the examples below.
 
@@ -219,11 +219,11 @@ If your unit works with the [Toshiba Home AC Control](https://play.google.com/st
 
 ## Tested units
 
-Tested by the author on Home Assistant 2026.11, on two accounts:
+Tested by the author on Home Assistant 2026.11 and 2026.12, on two accounts:
 
 | Unit | Toshiba model data | Tried so far |
 |---|---|---|
-| RAS-B10N4KVSG-E, 5 units, firmware 5.0.00 | Model 2, features `2c00` | Reading, turning on in a mode with one command, turning off, temperature, fan while off, 8 °C mode, entering and leaving it, with targets of 8 to 13 °C, silent mode, choosing off on it while ECO or the 8 °C mode is active, leaving the 8 °C mode after another client turned it on, turning that mode on and off in the Toshiba app, which Home Assistant followed, all modes and fan speeds, vertical swing, power presets, ECO, high power, fireplace mode, wireless LED, reconnection, restart. For the functions from all modes on, the commands were accepted and the entities held the new values, and nobody watched the unit itself |
+| RAS-B10N4KVSG-E, 5 units, firmware 5.0.00 | Model 2, features `2c00` | Reading, turning on in a mode with one command, turning off, temperature, fan while off, 8 °C mode, entering and leaving it, with targets of 8 to 13 °C, silent mode, choosing off on it while ECO or the 8 °C mode is active, leaving the 8 °C mode after another client turned it on, turning that mode on and off in the Toshiba app, which Home Assistant followed, all modes and fan speeds, vertical swing, power presets, ECO, high power, fireplace mode, wireless LED, the heartbeat sensors while the units were off, reconnection, restart. For the functions from all modes on, the commands were accepted and the entities held the new values, and nobody watched the unit itself |
 | Unknown model, 2 units, firmware 5.0.00 | Model 3, features `2c03` | Reading, the energy answer, turning on in a mode with one command, turning off, and the 8 °C mode, entering and leaving it, where the unit keeps its target at 16 °C or below, and fixed vertical swing positions 1 to 5, which the list of units confirmed. With the client alone, not yet in Home Assistant |
 
 Results with other units are welcome in the [issues](https://github.com/anto294/homeassistant-toshiba-ac/issues). The diagnostics file shows the model data of each unit.
@@ -233,6 +233,7 @@ Automated tests cover the rest against a local stand-in for Toshiba, but these h
 - Model 3 units inside Home Assistant, including their energy sensor. They were tried with the client alone.
 - The air purifier and independent vanes, which the tested units do not have.
 - Toggling during self cleaning, and a unit joining or leaving the account.
+- The heartbeat sensors on a running unit, and whether the meanings that another project found for them are right.
 - Whether a unit really heats in the 8 °C mode when the room falls below the target. This mode was confirmed through commands and the reported state, in rooms warmer than the target, where a unit has no reason to heat.
 - How the integration handles a command that a unit never applies, a mode outside a unit's features, a value it does not know, and an answer with an unexpected shape. These could not be caused on purpose.
 
