@@ -57,9 +57,13 @@ ONLINE_MAX_AGE_S = 100 * 60
 
 FIRST_CONNECTION_WAIT_S = 10
 
+# A message can be this old when it arrives: changes made in the app were seen to take
+# 100 seconds
+MESSAGE_DELAY_S = 2 * 60
+
 # Toshiba can accept a command that the unit never applies. An echo normally arrives
-# within a second, but changes from the app were seen to take 100 seconds
-ECHO_WAIT_S = 2 * 60
+# within a second.
+ECHO_WAIT_S = MESSAGE_DELAY_S
 
 # What decoding the data of a unit can raise, when the cloud sends something unexpected
 _BAD_DATA_ERRORS = (ValueError, TypeError, IndexError, struct.error)
@@ -280,9 +284,13 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Take what a unit publishes as proof that it is connected.
 
         Only while what Toshiba told counts, since nothing else shows that a unit is
-        gone.
+        gone, and not right after that, since a message can be older than the answer.
         """
-        if self._online_timer is not None and not device.online:
+        if (
+            self._online_timer is not None
+            and not device.online
+            and time.time() - self._online_told_at > MESSAGE_DELAY_S
+        ):
             await device.async_set_online(True)
             self._remember_online()
 

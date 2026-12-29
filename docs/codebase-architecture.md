@@ -211,6 +211,12 @@ it, but without the socket the state could be out of date. It also depends on th
 * **Mode.** Some switches and selects are unavailable when they do not apply, such as
   while the unit is off.
 
+Whether the unit itself is connected to Toshiba changes nothing here, and only shows in the
+connectivity sensor. Only Toshiba can tell that a unit is gone. Its answer counts for 100
+minutes, enough for three lists of units, and after that the sensor is unknown. Meanwhile a
+message from a unit shows it as connected again, except in the first 2 minutes, since a
+message can be older than the answer.
+
 ## Error handling
 
 An error that reaches a user is a `HomeAssistantError` or one of its subclasses, with a

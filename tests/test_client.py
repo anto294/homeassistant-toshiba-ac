@@ -16,6 +16,7 @@ from custom_components.toshiba_ac_link.const import DOMAIN
 from custom_components.toshiba_ac_link.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.toshiba_ac_link.toshiba import manager as manager_module
 from custom_components.toshiba_ac_link.toshiba.api import token_expiry
 from custom_components.toshiba_ac_link.toshiba.device import ToshibaAcDevice
 from custom_components.toshiba_ac_link.toshiba.errors import ToshibaConnectionError
@@ -218,8 +219,21 @@ def test_the_connection_sensor_follows_the_unit(run_in_hass) -> None:
             assert hass.states.get(online).state == "off"
             assert fake.requests["online"] == 1
 
-            # What it publishes proves that it is back
+            # A message can be older than the answer, so for a while it proves nothing
             await wait_until(lambda: entry.runtime_data.connected)
+            await fake.publish("CMD_HEARTBEAT", {"iTemp": "15"})
+            await wait_until(
+                lambda: (
+                    hass.states.get("climate.living_room").attributes[
+                        "current_temperature"
+                    ]
+                    == 21
+                )
+            )
+            assert hass.states.get(online).state == "off"
+
+            # Later, what the unit publishes proves that it is back
+            entry.runtime_data._online_told_at -= manager_module.MESSAGE_DELAY_S
             await fake.publish("CMD_HEARTBEAT", {"iTemp": "15"})
             await wait_until(lambda: hass.states.get(online).state == "on")
             assert fake.requests["online"] == 1
