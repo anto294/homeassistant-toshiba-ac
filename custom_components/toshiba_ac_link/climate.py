@@ -160,7 +160,9 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
 
         set_temperature = kwargs[ATTR_TEMPERATURE]
 
-        set_temperature = max(self.min_temp, min(self.max_temp, set_temperature))
+        # A commercial unit has limits for each mode, inside those that show
+        low, high = self._device.commercial_limits or (self.min_temp, self.max_temp)
+        set_temperature = max(low, min(high, set_temperature))
 
         await self._device.set_ac_temperature(set_temperature)
 
@@ -311,7 +313,7 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
     @property
     def min_temp(self) -> float:
         """Return the minimum temperature."""
-        if (limits := self._device.commercial_limits) is not None:
+        if (limits := self._device.commercial_range) is not None:
             return limits[0]
         return HEATING_8C_MIN_TEMP if self._heating_8c_active else NORMAL_MIN_TEMP
 
@@ -322,7 +324,7 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
         In frost protection, model 3 units (such as the Shorai Edge) accept up to
         16 and model 2 units (such as the Shorai+) up to 13.
         """
-        if (limits := self._device.commercial_limits) is not None:
+        if (limits := self._device.commercial_range) is not None:
             return limits[1]
         if not self._heating_8c_active:
             return NORMAL_MAX_TEMP

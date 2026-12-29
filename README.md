@@ -113,7 +113,7 @@ Each unit becomes a device, with its model and serial number if Toshiba knows th
 | High power mode | Switch | |
 | Wireless LED | Switch | Configuration entity, also works while the unit is off |
 
-Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole degrees. Commercial units, models 5 to 7, have limits of their own for each mode, and one fixed target for frost protection. Except for the wireless LED, switches and selects are unavailable when they do not apply, such as while the unit is off or in a mode that does not allow them. So on a unit that is off, most of them are unavailable, which is normal. Which functions a unit has comes from the data that Toshiba reports for it.
+Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole degrees. Commercial units, models 5 to 7, have limits of their own for each mode, and one fixed target for frost protection. Their entity shows the widest limits, and a target that the mode does not allow becomes the nearest one that it does. Except for the wireless LED, switches and selects are unavailable when they do not apply, such as while the unit is off or in a mode that does not allow them. So on a unit that is off, most of them are unavailable, which is normal. Which functions a unit has comes from the data that Toshiba reports for it.
 
 ### Problem codes
 

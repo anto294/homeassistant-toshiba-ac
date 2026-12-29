@@ -331,11 +331,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
                     else TARGET_ENTERING_8C
                 )
             elif leaving_8c:
-                state.ac_temperature = self._target_before_8c or (
-                    COMMERCIAL_TARGET_LEAVING_8C
-                    if self._is_commercial
-                    else TARGET_LEAVING_8C
-                )
+                state.ac_temperature = self._target_after_8c(future.ac_mode)
         target_before_8c = self.ac_temperature if entering_8c else None
 
         # In 8 °C mode the wire value is 16 degrees above the setpoint
@@ -402,15 +398,47 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Return whether this is a light commercial, VRF or IMS unit."""
         return self.ac_model_id in COMMERCIAL_MODELS
 
+    def _target_after_8c(self, mode: ToshibaAcMode) -> int:
+        """Return the setpoint that goes with leaving 8 °C mode, for the mode after it."""
+        if not self._is_commercial:
+            return self._target_before_8c or TARGET_LEAVING_8C
+        low, high = self._commercial_limits_in(mode)
+        target = self._target_before_8c or COMMERCIAL_TARGET_LEAVING_8C
+        return min(max(target, low), high)
+
+    def _commercial_limits_in(self, mode: ToshibaAcMode) -> tuple[int, int]:
+        """Return the limits of the setpoint of a commercial unit in a mode."""
+        return self.details.target_limits.get(mode.name, COMMERCIAL_LIMITS)
+
+    def _commercial_frost_limits(self) -> tuple[int, int] | None:
+        """Return the only setpoint of the frost protection, if it is on."""
+        target = self.details.frost_target
+        if self.ac_merit_a != ToshibaAcMeritA.HEATING_8C or target is None:
+            return None
+        return target, target
+
     @property
     def commercial_limits(self) -> tuple[int, int] | None:
-        """Return the limits of the setpoint, or None if the unit is not commercial."""
+        """Return the limits of the setpoint now, or None if the unit is not commercial."""
         if not self._is_commercial:
             return None
-        frost_target = self.details.frost_target
-        if self.ac_merit_a == ToshibaAcMeritA.HEATING_8C and frost_target is not None:
-            return frost_target, frost_target
-        return self.details.target_limits.get(self.ac_mode.name, COMMERCIAL_LIMITS)
+        return self._commercial_frost_limits() or self._commercial_limits_in(
+            self.ac_mode
+        )
+
+    @property
+    def commercial_range(self) -> tuple[int, int] | None:
+        """Return the limits over all modes, or None if the unit is not commercial.
+
+        One action can set a mode and a setpoint, and Home Assistant checks that against
+        the limits from before the action.
+        """
+        if not self._is_commercial:
+            return None
+        if frost := self._commercial_frost_limits():
+            return frost
+        limits = [self._commercial_limits_in(mode) for mode in self._supported.ac_mode]
+        return min(low for low, _ in limits), max(high for _, high in limits)
 
     async def set_ac_temperature(self, val: int | float | None) -> None:
         """Set the setpoint, rounded to a whole degree."""

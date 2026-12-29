@@ -502,11 +502,24 @@ def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
             await unit.set_ac_merit_a(ToshibaAcMeritA.OFF)
             assert fake.commands[-1]["payload"]["data"][4:6] == "16"
 
-            # A mode without limits in the list has those of the app
+            # A mode without limits in the list has those of the app. The entity shows
+            # the widest ones, so that one action can set a mode and a target of it
+            for mode, target, sent in (("cool", 30, "1d"), ("heat", 30, "1e")):
+                await hass.services.async_call(
+                    "climate",
+                    "set_temperature",
+                    {"entity_id": CLIMATE, "hvac_mode": mode, "temperature": target},
+                    blocking=True,
+                )
+                assert fake.commands[-1]["payload"]["data"][4:6] == sent
+                attributes = hass.states.get(CLIMATE).attributes
+                assert (attributes["min_temp"], attributes["max_temp"]) == (16, 30)
+
+            # Another mode ends the frost protection too, with a target that it allows
+            await unit.set_ac_temperature(16)
+            await unit.set_ac_merit_a(ToshibaAcMeritA.HEATING_8C)
             await unit.set_ac_mode(ToshibaAcMode.COOL)
-            await hass.async_block_till_done()
-            attributes = hass.states.get(CLIMATE).attributes
-            assert (attributes["min_temp"], attributes["max_temp"]) == (18, 29)
+            assert fake.commands[-1]["payload"]["data"][2:6] == "4212"
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

@@ -122,6 +122,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.supports_independent_swing = False
     device.details = UnitDetails()
     device.commercial_limits = None
+    device.commercial_range = None
     device.online = True
     device.identity = UnitIdentity()
     device.reports_faults = True
