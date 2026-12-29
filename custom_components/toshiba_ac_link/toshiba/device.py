@@ -448,6 +448,8 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Return the limits of the setpoint now, or None if the unit is not commercial."""
         if not self._is_commercial:
             return None
+        if self.ac_mode not in TARGET_MODES:
+            return self.commercial_range
         return self._commercial_frost_limits() or self._commercial_limits_in(
             self.ac_mode
         )

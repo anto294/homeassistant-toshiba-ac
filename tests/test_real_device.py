@@ -532,6 +532,13 @@ def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
                 assert fake.commands[-1]["payload"]["data"][2:6] == frame
             await unit.set_ac_mode(ToshibaAcMode.HEAT)
 
+            # The fan has no limits of its own, so any target that shows can be kept
+            await unit.set_ac_mode(ToshibaAcMode.HEAT)
+            assert unit.commercial_limits == (16, 30)
+            unit.fcu_state.ac_mode = ToshibaAcMode.FAN
+            assert unit.commercial_limits == (16, 30)
+            unit.fcu_state.ac_mode = ToshibaAcMode.HEAT
+
             # Another mode ends the frost protection too, with a target that it allows
             await unit.set_ac_temperature(16)
             await unit.set_ac_merit_a(ToshibaAcMeritA.HEATING_8C)
