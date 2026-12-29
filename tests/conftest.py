@@ -180,9 +180,9 @@ def make_manager(devices: list[MagicMock] | None = None) -> MagicMock:
 # ---------------------------
 #   async_start_hass
 # ---------------------------
-async def async_start_hass() -> HomeAssistant:
+async def async_start_hass(config_dir: str) -> HomeAssistant:
     """Return a real Home Assistant core that can load this integration."""
-    hass = HomeAssistant(tempfile.mkdtemp())
+    hass = HomeAssistant(config_dir)
     hass.config.skip_pip = True
     frame.async_setup(hass)
     loader.async_setup(hass)
@@ -215,14 +215,15 @@ def run_in_hass() -> Callable[[Callable[[HomeAssistant], Awaitable[None]]], None
     """Return a runner for a scenario on a real core."""
 
     def _run(scenario: Callable[[HomeAssistant], Awaitable[None]]) -> None:
-        async def main() -> None:
-            hass = await async_start_hass()
+        async def main(config_dir: str) -> None:
+            hass = await async_start_hass(config_dir)
             try:
                 await scenario(hass)
             finally:
                 await hass.async_stop(force=True)
 
-        asyncio.run(main())
+        with tempfile.TemporaryDirectory() as config_dir:
+            asyncio.run(main(config_dir))
 
     return _run
 
