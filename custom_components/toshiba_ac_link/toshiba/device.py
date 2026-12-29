@@ -45,7 +45,7 @@ from .properties import (
     ToshibaAcVerticalSwingMode,
     ToshibaAcWirelessLed,
 )
-from .unit_details import UnitDetails
+from .unit_details import UnitDetails, UnitIdentity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -128,6 +128,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         self.details = details or UnitDetails()
         # Whether the unit is connected to Toshiba, or None if Toshiba does not tell
         self.online: bool | None = None
+        self.identity = UnitIdentity()
         self.fcu_state = ToshibaAcFcuState.from_hex_state(initial_ac_state)
         self._supported = ToshibaAcFeatures.from_merit_string_and_model(
             merit_feature,

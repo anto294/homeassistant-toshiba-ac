@@ -31,6 +31,16 @@ def _byte(value: Any) -> int | None:
 
 
 # ---------------------------
+#   _text
+# ---------------------------
+def _text(value: Any) -> str | None:
+    """Return a name or a serial number, or None for an empty or filled up one."""
+    if not isinstance(value, str) or not value.strip().strip("0fF- "):
+        return None
+    return value.strip()
+
+
+# ---------------------------
 #   _object
 # ---------------------------
 def _object(unit: Mapping[str, Any], key: str) -> Mapping[str, Any]:
@@ -54,6 +64,31 @@ def _limits(unit: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
 
 
 # ---------------------------
+#   UnitIdentity
+# ---------------------------
+@dataclass(frozen=True)
+class UnitIdentity:
+    """The models and serial numbers of the two parts of a unit, where it tells them."""
+
+    indoor_model: str | None = None
+    indoor_serial: str | None = None
+    outdoor_model: str | None = None
+    outdoor_serial: str | None = None
+
+    @classmethod
+    def from_unit(cls, unit: Mapping[str, Any]) -> UnitIdentity:
+        """Read a unit as the list, or the answer about that unit, describes it."""
+        indoor = _object(unit, "Fcu")
+        outdoor = _object(unit, "Cdu")
+        return cls(
+            _text(indoor.get("model_name")),
+            _text(indoor.get("serial_number")),
+            _text(outdoor.get("model_name")),
+            _text(outdoor.get("serial_number")),
+        )
+
+
+# ---------------------------
 #   UnitDetails
 # ---------------------------
 @dataclass(frozen=True)
@@ -62,6 +97,7 @@ class UnitDetails:
 
     # The fields that held something, by Toshiba's names, to learn what is sent
     field_names: tuple[str, ...] = ()
+    identity: UnitIdentity = UnitIdentity()
     # Whether the Wi-Fi adapter accepts commands for both vanes in one byte
     fix_grill_support: bool = False
     # Only commercial units have these
@@ -80,6 +116,7 @@ class UnitDetails:
             field_names=tuple(
                 sorted(key for key, value in unit.items() if value not in (None, ""))
             ),
+            identity=UnitIdentity.from_unit(unit),
             fix_grill_support=support.get("FixGrillSupport") is True,
             operation_modes=_byte(unit.get("OpeMode")),
             has_vanes=_byte(unit.get("FlapSetting")) != 0,

@@ -6,7 +6,10 @@ from typing import Any
 
 import pytest
 
-from custom_components.toshiba_ac_link.toshiba.unit_details import UnitDetails
+from custom_components.toshiba_ac_link.toshiba.unit_details import (
+    UnitDetails,
+    UnitIdentity,
+)
 
 from .fake_toshiba import FakeToshiba
 
@@ -27,6 +30,25 @@ def test_a_unit_without_the_fields_has_no_details() -> None:
     details = UnitDetails.from_unit(FakeToshiba.unit())
 
     assert details == UnitDetails(field_names=tuple(sorted(FakeToshiba.unit())))
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (" RAS-B10N4KVSG-E ", "RAS-B10N4KVSG-E"),
+        ("", None),
+        ("  ", None),
+        ("00000000", None),
+        ("ffffffff", None),
+        (None, None),
+        (5, None),
+    ],
+)
+def test_a_model_that_is_only_filled_up_is_none(value, text) -> None:
+    """A unit that never got its name stored reports such text."""
+    identity = UnitIdentity.from_unit({"Fcu": {"model_name": value}, "Cdu": value})
+
+    assert identity == UnitIdentity(indoor_model=text)
 
 
 def test_the_limits_need_both_ends() -> None:

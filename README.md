@@ -91,7 +91,7 @@ The Toshiba app can stay in use at the same time. Enter the password with care, 
 
 ## Entities
 
-Each unit becomes a device. An entity only exists if the unit has the function.
+Each unit becomes a device, with its model and serial number if Toshiba knows them. An entity only exists if the unit has the function.
 
 | Entity | Type | Notes |
 |---|---|---|
@@ -167,6 +167,7 @@ Your units talk only to the Toshiba cloud. Home Assistant talks to it in two way
 | State of the unit | Pushed by the Toshiba cloud | When it changes. A change made in the app can take a minute or two |
 | State of all units, full refresh | One request | Every 30 minutes, and 5 minutes after a reconnection or a restart that reused a recent list |
 | Which units are connected to Toshiba | One request for all of them | Right after each full refresh |
+| Model and serial number of a unit | One request for each unit, at most 5 at a time | Once a month, after a full refresh |
 | Energy consumption | One request, only if a unit reports it | Every hour |
 | A command | One request, never repeated automatically | When you send it. The entity shows the new value as soon as Toshiba accepts it |
 | Login | One request | Only when you send the setup, reauthentication or reconfiguration form |
@@ -191,9 +192,9 @@ These limits are saved on disk before each request, so restarting does not reset
 
 - **Your password** goes to Toshiba once, when you send a form, and is not stored.
 - **The token and your username** are stored in Home Assistant's configuration, like those of other integrations. Whoever can read your configuration folder or backups can use the token, so treat them as sensitive. Whether changing your Toshiba password cancels a token has not been tested.
-- **Limits and the last list of units** are in a private file under `.storage/`.
+- **Limits, the last list of units, and their models and serial numbers** are in a private file under `.storage/`.
 - **Everything goes only to Toshiba and its Azure service.** This project collects nothing.
-- **Diagnostics** leave out your account, tokens, and the IDs and names of your units, so you can attach them to an issue.
+- **Diagnostics** leave out your account, tokens, and the IDs, names and serial numbers of your units, so you can attach them to an issue.
 
 ## Actions
 

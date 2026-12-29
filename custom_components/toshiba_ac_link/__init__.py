@@ -17,7 +17,9 @@ from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
+from .device_info import device_info
 from .toshiba.api import LoginResult
+from .toshiba.device import ToshibaAcDevice
 from .toshiba.errors import (
     ToshibaAuthError,
     ToshibaBlockedError,
@@ -101,6 +103,25 @@ def _async_units_changed(
 
 
 # ---------------------------
+#   _async_unit_identified
+# ---------------------------
+def _async_unit_identified(
+    hass: HomeAssistant, entry: ToshibaConfigEntry, unit: ToshibaAcDevice
+) -> None:
+    """Show the model of a unit that is already in the device registry."""
+    registry = dr.async_get(hass)
+    info = device_info(unit)
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        if (DOMAIN, unit.ac_unique_id) in device.identifiers:
+            registry.async_update_device(
+                device.id,
+                model=info["model"],
+                model_id=info["model_id"],
+                serial_number=info["serial_number"],
+            )
+
+
+# ---------------------------
 #   async_setup_entry
 # ---------------------------
 async def async_setup_entry(hass: HomeAssistant, entry: ToshibaConfigEntry) -> bool:
@@ -122,6 +143,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ToshibaConfigEntry) -> b
         lambda: entry.async_start_reauth(hass),
         lambda removed: _async_units_changed(hass, entry, removed),
         _registered_unit_ids(hass, entry),
+        lambda unit: _async_unit_identified(hass, entry, unit),
     )
 
     try:

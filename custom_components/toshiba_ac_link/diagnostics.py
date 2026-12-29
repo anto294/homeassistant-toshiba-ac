@@ -21,6 +21,8 @@ TO_REDACT = {
     "ac_id",
     "ac_unique_id",
     "serial",
+    "indoor_serial",
+    "outdoor_serial",
     "mac",
 }
 
@@ -57,7 +59,8 @@ async def async_get_config_entry_diagnostics(
                 "firmware_version": device.firmware_version,
                 "merit_feature": device.merit_feature,
                 "ac_model_id": device.ac_model_id,
-                "details": asdict(device.details),
+                "details": async_redact_data(asdict(device.details), TO_REDACT),
+                "identity": async_redact_data(asdict(device.identity), TO_REDACT),
                 "online": device.online,
                 "ac_status": device.ac_status.name if device.ac_status else None,
                 "ac_mode": device.ac_mode.name if device.ac_mode else None,

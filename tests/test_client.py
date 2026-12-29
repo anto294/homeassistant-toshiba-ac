@@ -462,7 +462,7 @@ def test_diagnostics_hold_no_token_or_address(run_in_hass) -> None:
             ):
                 assert secret not in text
             assert result["client"]["connected"] is True
-            assert result["client"]["requests_this_hour"] == 4
+            assert result["client"]["requests_this_hour"] == 5
             assert result["client"]["refused_extras"] == []
             await hass.config_entries.async_unload(entry.entry_id)
 

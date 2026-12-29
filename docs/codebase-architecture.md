@@ -138,6 +138,7 @@ fires for every heartbeat with a value, while `on_state_changed_callback` only f
 | `select.py` | Select entities |
 | `switch.py` | Switch entities |
 | `entity.py` | Shared base entity |
+| `device_info.py` | The device of a unit in Home Assistant |
 | `entity_description.py` | Shared helpers of the enum descriptions |
 | `feature_list.py` | Enum name helpers |
 | `diagnostics.py` | Troubleshooting download |

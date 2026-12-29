@@ -65,6 +65,7 @@ def test_a_new_unit_appears_with_one_more_request(run_in_hass) -> None:
                 "login": 1,
                 "mapping": 2,
                 "online": 1,
+                "unit": 1,
                 "channel": 2,
             }
 
@@ -73,6 +74,7 @@ def test_a_new_unit_appears_with_one_more_request(run_in_hass) -> None:
                 "login": 1,
                 "mapping": 3,
                 "online": 2,
+                "unit": 2,
                 "channel": 2,
             }
             await hass.config_entries.async_unload(entry.entry_id)

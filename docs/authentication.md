@@ -66,6 +66,7 @@ sequenceDiagram
 | `/api/RealTime/GetWebPubSubToken` | POST | Each time the socket opens, since an address works for one connection |
 | `/api/IoTHub/SendCommand` | POST | Once per command |
 | `/api/AC/GetGroupACEnergyConsumption` | POST | At most hourly, only if a unit reports energy |
+| `/api/AC/GetCurrentACState` | GET | An extra, once a month for each unit, for its model and serial number, unless the list tells them. At most 5 after each list of units |
 | `/api/AC/GetAllDeviceState` | POST | An extra, right after each list of units, to tell which units are connected to Toshiba. One request covers all |
 
 All requests carry a `Device-ID` header, from the device id in the entry, and an empty
@@ -83,8 +84,10 @@ commands on one real unit of model 2. The command endpoint was found through
 An extra is a request that nothing depends on. The endpoint that tells which units are
 connected was found through
 [`marcel2215/homebridge-toshiba-plugin`](https://github.com/marcel2215/homebridge-toshiba-plugin),
-and the app 6.13.0 makes the same request. It was not tried on a real account when it was
-added, so a refusal must cost nothing else.
+and the app 6.13.0 makes the same request. The one for the model of a unit comes from
+[`KaSroka/Toshiba-AC-control`](https://github.com/KaSroka/Toshiba-AC-control). Neither was
+tried by this client on a real account when it was added, so a refusal must cost nothing
+else.
 
 ## What protects the account
 
@@ -100,7 +103,7 @@ restart starts with what it knew, so restarting cannot reset them.
 | A token that says it expired | The same, without a request |
 | An extra refused with any HTTP 4xx, or with an answer that is not a success | It is not asked for again for 7 days. A 403 or 429 also stops everything, as above. A 401 does not reject the token, because Toshiba accepted it for the list a moment earlier, and the next list shows if it stopped working |
 | 3 failed logins in an hour on one account | The form says to try later, and sends nothing |
-| A restart | Reuses a list of units up to 15 minutes old and an energy reading up to an hour old, so it costs one request for the socket address, or three after 15 minutes. If it keeps running for 5 minutes, two more requests correct the reused list |
+| A restart | Reuses a list of units up to 15 minutes old and an energy reading up to an hour old, so it costs one request for the socket address, or three after 15 minutes. If it keeps running for 5 minutes, two more requests correct the reused list. The models of the units add one request for each unit, once a month, on top of a new list |
 | A unit joins the account | The next list shows it, and a reload adds it, for one request. A unit that cannot be read causes no reload |
 | A unit leaves the account | Two lists in a row must leave it out, not empty and with every unit readable. Then its device goes, and a reload costs one request |
 

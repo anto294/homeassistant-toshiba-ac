@@ -29,7 +29,10 @@ from homeassistant.helpers import (
 import pytest
 
 from custom_components.toshiba_ac_link.toshiba.api import LoginResult
-from custom_components.toshiba_ac_link.toshiba.unit_details import UnitDetails
+from custom_components.toshiba_ac_link.toshiba.unit_details import (
+    UnitDetails,
+    UnitIdentity,
+)
 from custom_components.toshiba_ac_link.toshiba.properties import (
     ToshibaAcAirPureIon,
     ToshibaAcFanMode,
@@ -120,6 +123,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.details = UnitDetails()
     device.commercial_limits = None
     device.online = True
+    device.identity = UnitIdentity()
     device.reports_faults = True
     device.fault_code = None
 

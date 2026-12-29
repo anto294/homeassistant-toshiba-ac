@@ -17,6 +17,9 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 
 from custom_components.toshiba_ac_link.const import DOMAIN
+from custom_components.toshiba_ac_link.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
 from custom_components.toshiba_ac_link.toshiba import guard as guard_module
 from custom_components.toshiba_ac_link.toshiba.api import ToshibaApi
 
@@ -353,6 +356,87 @@ def test_a_lost_channel_forgets_the_heartbeat(run_in_hass) -> None:
                 await fake.publish("CMD_HEARTBEAT", {"cduCompHz": "00"})
                 await wait_until(lambda: hass.states.get(frequency).state == "0")
                 await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+MODELS = {
+    "Fcu": {"model_name": "RAS-B10N4KVSG-E", "serial_number": "12345678"},
+    "Cdu": {"model_name": " RAS-10J2AVSG-E1 ", "serial_number": "87654321"},
+}
+
+
+def the_device(hass: HomeAssistant) -> dr.DeviceEntry:
+    """Return the device of the only unit."""
+    (entry,) = hass.config_entries.async_entries(DOMAIN)
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return device
+
+
+def test_the_device_shows_the_model_and_the_serial_number(run_in_hass) -> None:
+    """Toshiba tells them for each unit, next to where the unit is."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.identities["ac-id"] = MODELS
+            entry = await add_real_entry(hass)
+
+            device = the_device(hass)
+            assert (device.model, device.model_id) == ("RAS-B10N4KVSG-E", "Model 2")
+            assert device.serial_number == "12345678"
+
+            result = await async_get_config_entry_diagnostics(hass, entry)
+            identity = result["devices"][0]["identity"]
+            assert identity["outdoor_model"] == "RAS-10J2AVSG-E1"
+            guard = await guard_module.async_get_guard(hass)
+            for secret in ("12345678", "87654321"):
+                assert secret not in str(result)
+                assert secret in str(guard._data)
+            assert "45.4642" not in str(guard._data) + str(result)
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_a_model_that_is_learned_later_updates_the_device(run_in_hass) -> None:
+    """A start that reuses the list does not ask, so the next list does."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["unit"] = 500
+            entry = await add_real_entry(hass)
+            assert (the_device(hass).model, the_device(hass).model_id) == (
+                "Model 2",
+                None,
+            )
+
+            del fake.statuses["unit"]
+            fake.identities["ac-id"] = MODELS
+            await entry.runtime_data._async_refresh()
+            assert the_device(hass).model == "RAS-B10N4KVSG-E"
+            assert the_device(hass).serial_number == "12345678"
+
+            await hass.config_entries.async_reload(entry.entry_id)
+            assert the_device(hass).model == "RAS-B10N4KVSG-E"
+            assert fake.requests["unit"] == 2
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_a_model_in_the_list_costs_no_request(run_in_hass) -> None:
+    """The app reads it from the list too."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= MODELS
+            entry = await add_real_entry(hass)
+
+            assert the_device(hass).model == "RAS-B10N4KVSG-E"
+            assert fake.requests["unit"] == 0
+            result = await async_get_config_entry_diagnostics(hass, entry)
+            assert "12345678" not in str(result)
+            await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)
 

@@ -22,7 +22,7 @@ from .errors import (
     ToshibaConnectionError,
 )
 from .guard import ToshibaGuard
-from .unit_details import UnitDetails
+from .unit_details import UnitDetails, UnitIdentity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,6 +33,7 @@ CHANNEL_PATH = "/api/RealTime/GetWebPubSubToken"
 COMMAND_PATH = "/api/IoTHub/SendCommand"
 ENERGY_PATH = "/api/AC/GetGroupACEnergyConsumption"
 ONLINE_PATH = "/api/AC/GetAllDeviceState"
+UNIT_PATH = "/api/AC/GetCurrentACState"
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
 REQUEST_SPACING_S = 0.25
@@ -389,6 +390,23 @@ class ToshibaApi:
             and isinstance(unit.get("DeviceId"), str)
             and isinstance(unit.get("ConnectionState"), str)
         }
+
+    async def async_get_identity(self, ac_id: str) -> UnitIdentity | None:
+        """Return the models and serial numbers of a unit, or None without an answer."""
+        if self._guard.is_refused(UNIT_PATH):
+            return None
+        try:
+            answer = await self._async_request(
+                "GET",
+                UNIT_PATH,
+                extra=True,
+                params={"ACId": ac_id, "consumerId": self._login.consumer_id},
+            )
+        except ToshibaConnectionError as ex:
+            _LOGGER.debug("Toshiba does not tell the model of a unit: %s", ex)
+            return None
+        # The answer also holds where the unit is, which nothing here keeps
+        return UnitIdentity.from_unit(answer if isinstance(answer, dict) else {})
 
     async def async_get_channel_url(self) -> str:
         """Return a new address for the realtime socket, good for one connection."""

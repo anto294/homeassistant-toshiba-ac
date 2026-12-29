@@ -5,10 +5,9 @@ from __future__ import annotations
 from .toshiba.device import ToshibaAcDevice
 
 from homeassistant.core import callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
-from .const import DOMAIN
+from .device_info import device_info
 
 
 # ---------------------------
@@ -22,17 +21,7 @@ class ToshibaAcEntity(Entity):
     def __init__(self, toshiba_device: ToshibaAcDevice) -> None:
         """Initialize the entity."""
         self._device = toshiba_device
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._device.ac_unique_id)},
-            model=(
-                f"Model {self._device.ac_model_id}"
-                if self._device.ac_model_id
-                else None
-            ),
-            manufacturer="Toshiba",
-            name=self._device.name,
-            sw_version=self._device.firmware_version,
-        )
+        self._attr_device_info = device_info(toshiba_device)
 
     @property
     def available(self) -> bool:

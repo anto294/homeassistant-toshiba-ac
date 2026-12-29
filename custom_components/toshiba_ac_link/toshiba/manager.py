@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import asyncio
+from dataclasses import asdict
 from datetime import UTC, datetime
 import logging
 import struct
@@ -27,6 +28,7 @@ from .errors import (
 from .guard import ToshibaGuard, jitter
 from .properties import ToshibaAcDeviceEnergyConsumption
 from .realtime import ToshibaRealtime
+from .unit_details import UnitIdentity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,6 +42,10 @@ REFRESH_MIN_S = 5 * 60
 
 # Energy is a yearly total that does not change faster than this
 ENERGY_S = 60 * 60
+
+# The model of a unit only changes if its Wi-Fi adapter moves to another one
+IDENTITY_S = 30 * 24 * 3600
+IDENTITIES_PER_LIST = 5
 
 FIRST_CONNECTION_WAIT_S = 10
 
@@ -67,6 +73,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         on_auth_failed: Callable[[], None],
         on_units_changed: Callable[[set[str]], None],
         known_unit_ids: set[str],
+        on_unit_identified: Callable[[ToshibaAcDevice], None],
     ) -> None:
         """Store the account. Nothing is requested before connect."""
         self._hass = hass
@@ -76,6 +83,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         self._on_auth_failed = on_auth_failed
         self._on_units_changed = on_units_changed
         self._known_unit_ids = known_unit_ids
+        self._on_unit_identified = on_unit_identified
         self._missing_units: set[str] = set()
         self._api = ToshibaApi(session, guard, device_id, login)
         self._realtime = ToshibaRealtime(
@@ -179,12 +187,13 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             # Loading with nothing would stay empty until the next restart
             if not self._devices:
                 raise ToshibaConnectionError("No unit can be read")
+        self._apply_identities()
         if cached:
             # The next list corrects this too
             await self._async_set_online(cached.get("online", {}))
             return
         try:
-            await self._async_update_online()
+            await self._async_update_extras()
         except ToshibaBlockedError as ex:
             _LOGGER.warning("Toshiba asked to slow down: %s", ex)
 
@@ -193,11 +202,47 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Return whether Toshiba may tell which units are connected to it."""
         return self._api.tells_online
 
-    async def _async_update_online(self) -> None:
-        """Ask which units are connected. Only call this after a new list of units."""
+    async def _async_update_extras(self) -> None:
+        """Ask for what nothing depends on. Only call this after a new list of units."""
         online = await self._api.async_get_online(list(self._devices))
         self._guard.remember_online(self._consumer_id, online)
         await self._async_set_online(online)
+        await self._async_identify_units()
+
+    def _apply_identities(self) -> None:
+        """Hand the units the models that the list or an earlier answer told."""
+        saved = self._guard.cached("identities", self._consumer_id) or {}
+        for device in self.devices:
+            if device.details.identity != UnitIdentity():
+                device.identity = device.details.identity
+            elif found := saved.get(device.ac_unique_id):
+                device.identity = UnitIdentity(**found["identity"])
+
+    async def _async_identify_units(self) -> None:
+        """Ask for the model of the units whose list does not tell it.
+
+        It takes a request for each unit, so this asks for a few at a time, and then
+        not again for a month, whatever the unit told.
+        """
+        saved = self._guard.cached("identities", self._consumer_id) or {}
+        unknown = [
+            device
+            for device in self.devices
+            if device.details.identity == UnitIdentity()
+            and not 0
+            <= time.time() - saved.get(device.ac_unique_id, {}).get("at", 0)
+            < IDENTITY_S
+        ]
+        for device in unknown[:IDENTITIES_PER_LIST]:
+            identity = await self._api.async_get_identity(device.ac_id)
+            if identity is None:
+                return
+            saved = saved | {
+                device.ac_unique_id: {"at": time.time(), "identity": asdict(identity)}
+            }
+            await self._guard.async_cache("identities", self._consumer_id, saved)
+            device.identity = identity
+            self._on_unit_identified(device)
 
     async def _async_set_online(self, online: dict[str, bool]) -> None:
         """Hand this to the units, None to those that it does not name."""
@@ -370,7 +415,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         if removed or any(self._is_new_and_readable(unit) for unit in units):
             self._on_units_changed(removed)
             return
-        await self._async_update_online()
+        await self._async_update_extras()
 
     def _units_gone_twice(self, units: list[UnitInfo], skipped: int) -> set[str]:
         """Return the known units that two answers in a row did not list.

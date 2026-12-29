@@ -16,7 +16,10 @@ from homeassistant.exceptions import HomeAssistantError
 import pytest
 
 from custom_components.toshiba_ac_link.const import DOMAIN
-from custom_components.toshiba_ac_link.toshiba import guard as guard_module
+from custom_components.toshiba_ac_link.toshiba import (
+    guard as guard_module,
+    manager as manager_module,
+)
 from custom_components.toshiba_ac_link.toshiba.guard import (
     BLOCK_BASE_S,
     HOURLY_REQUEST_BUDGET,
@@ -73,7 +76,7 @@ def test_fifty_restarts_make_no_login_and_reuse_the_units(run_in_hass) -> None:
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             assert entry.state is ConfigEntryState.LOADED
-            once = {"login": 1, "mapping": 1, "online": 1}
+            once = {"login": 1, "mapping": 1, "online": 1, "unit": 1}
             assert fake.requests == {**once, "channel": 1}
 
             for _ in range(50):
@@ -556,6 +559,66 @@ def test_an_extra_is_tried_again_after_a_week(run_in_hass) -> None:
             await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 2
             await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def more_units(count: int) -> list[dict]:
+    """Return that many units, with ids that differ."""
+    return [
+        {**FakeToshiba.unit(), "Id": f"ac-{number}", "DeviceUniqueId": f"unit-{number}"}
+        for number in range(count)
+    ]
+
+
+def test_the_model_of_a_unit_is_asked_for_once(run_in_hass) -> None:
+    """It takes a request for each unit, and does not change."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = more_units(7)
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                entry = await add_entry(hass)
+                assert fake.requests["unit"] == 5
+
+                await entry.runtime_data._async_refresh()
+                assert fake.requests["unit"] == 7
+
+                # None of them told a model, and that is an answer too
+                for _ in range(5):
+                    await restart(hass, entry)
+                    await entry.runtime_data._async_refresh()
+                assert fake.requests["unit"] == 7
+
+                guard = await guard_module.async_get_guard(hass)
+                for saved in guard.cached("identities", fake.consumer_id).values():
+                    saved["at"] -= manager_module.IDENTITY_S
+                await entry.runtime_data._async_refresh()
+                assert fake.requests["unit"] == 12
+                await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("status", [401, 404])
+def test_a_refused_model_is_not_asked_for_again(run_in_hass, status) -> None:
+    """The first refusal counts for all units."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = more_units(3)
+            fake.statuses["unit"] = status
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                entry = await add_entry(hass)
+                for _ in range(3):
+                    await restart(hass, entry)
+                    await entry.runtime_data._async_refresh()
+
+                assert fake.requests["unit"] == 1
+                # The other extra goes on
+                assert fake.requests["online"] == 7
+                assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+                await unload(hass, entry)
 
     run_in_hass(scenario)
 
