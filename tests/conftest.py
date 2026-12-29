@@ -172,7 +172,6 @@ def make_manager(devices: list[MagicMock] | None = None) -> MagicMock:
         return_value=[make_device()] if devices is None else devices
     )
     manager.diagnostics.return_value = {"connected": True}
-    manager.tells_online = True
     return manager
 
 

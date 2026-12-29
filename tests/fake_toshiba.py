@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from aiohttp import WSMsgType, web
 from aiohttp.test_utils import TestServer
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from custom_components.toshiba_ac_link.const import DOMAIN
@@ -66,6 +66,9 @@ class FakeToshiba:
         self.echo_commands = False
         self.offline: set[str] = set()
         self.online_delay_s: float = 0
+        self.asked_online: list[list[str]] = []
+        self.asked_units: list[str] = []
+        self.failing_units: set[str] = set()
         self.identities: dict[str, dict[str, Any]] = {}
         self.base_url = ""
 
@@ -136,6 +139,7 @@ class FakeToshiba:
     async def online(self, request: web.Request) -> web.Response:
         """Tell which of the given units are connected."""
         await asyncio.sleep(self.online_delay_s)
+        self.asked_online.append(await request.json())
         return self._refusal("online") or self._answer(
             [
                 {
@@ -150,6 +154,9 @@ class FakeToshiba:
 
     async def unit_state(self, request: web.Request) -> web.Response:
         """Tell the models of one unit, next to where it is, as Toshiba does."""
+        self.asked_units.append(request.query["ACId"])
+        if request.query["ACId"] in self.failing_units:
+            return web.Response(status=500)
         return self._refusal("unit") or self._answer(
             {
                 "ACId": request.query["ACId"],
@@ -244,8 +251,13 @@ class FakeToshiba:
 # ---------------------------
 #   add_real_entry
 # ---------------------------
-async def add_real_entry(hass: HomeAssistant) -> ConfigEntry:
-    """Add an account through the real form, with the real client."""
+async def add_real_entry(
+    hass: HomeAssistant, *, wait_for_extras: bool = True
+) -> ConfigEntry:
+    """Add an account through the real form, with the real client.
+
+    The extras come in the background, so a test that counts requests waits for them.
+    """
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
@@ -254,7 +266,28 @@ async def add_real_entry(hass: HomeAssistant) -> ConfigEntry:
     )
     await hass.async_block_till_done()
     assert result["type"] == "create_entry", result
-    return result["result"]
+    entry: ConfigEntry = result["result"]
+    if wait_for_extras and entry.state is ConfigEntryState.LOADED:
+        await extras_done(entry)
+    return entry
+
+
+# ---------------------------
+#   extras_done
+# ---------------------------
+async def extras_done(entry: ConfigEntry) -> None:
+    """Wait for the extras, unless the channel is closed or a block holds them up."""
+    manager = entry.runtime_data
+    extras = [
+        task for task in manager._tasks if task.get_name() == "toshiba_ac_link extras"
+    ]
+    await wait_until(
+        lambda: (
+            all(task.done() for task in extras)
+            or not manager.connected
+            or bool(manager._guard._data.get("block_count"))
+        )
+    )
 
 
 # ---------------------------

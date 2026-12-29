@@ -21,6 +21,10 @@ from custom_components.toshiba_ac_link.toshiba import (
     guard as guard_module,
     manager as manager_module,
 )
+from custom_components.toshiba_ac_link.toshiba.errors import (
+    ToshibaAuthError,
+    ToshibaBlockedError,
+)
 from custom_components.toshiba_ac_link.toshiba.guard import (
     BLOCK_BASE_S,
     HOURLY_REQUEST_BUDGET,
@@ -30,14 +34,18 @@ from custom_components.toshiba_ac_link.toshiba.guard import (
 from .conftest import ACCOUNT
 from .fake_toshiba import (
     RUNNING_STATE,
+    UNIT_ID,
     FakeToshiba,
     add_real_entry as add_entry,
+    extras_done,
     make_jwt,
     run_fake_toshiba,
     wait_until,
 )
 
+API = "custom_components.toshiba_ac_link.toshiba.api"
 MANAGER = "custom_components.toshiba_ac_link.toshiba.manager"
+REALTIME = "custom_components.toshiba_ac_link.toshiba.realtime"
 
 
 async def restart(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -117,21 +125,18 @@ def test_a_list_saved_by_an_older_version_is_asked_for_once_more(run_in_hass) ->
 
 
 def test_a_slow_extra_does_not_hold_up_the_start(run_in_hass) -> None:
-    """Nothing depends on it, and the next list asks for it again."""
+    """Nothing depends on it, so its answer comes in when it comes."""
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
-            fake.online_delay_s = 5
-            with patch(f"{MANAGER}.EXTRAS_WAIT_S", 0.1):
-                started = time.monotonic()
-                entry = await add_entry(hass)
-                assert time.monotonic() - started < 3
+            fake.online_delay_s = 0.3
+            entry = await add_entry(hass, wait_for_extras=False)
+            assert not fake.asked_online
             assert entry.state is ConfigEntryState.LOADED
             assert hass.states.get("climate.living_room").state == "off"
             assert hass.states.get(ONLINE).state == "unknown"
 
-            fake.online_delay_s = 0
-            await entry.runtime_data._async_refresh()
+            await extras_done(entry)
             assert hass.states.get(ONLINE).state == "on"
             await unload(hass, entry)
 
@@ -436,7 +441,7 @@ def test_repeated_blocks_wait_longer_and_honour_retry_after(run_in_hass) -> None
 
         await guard.async_record_success()
         assert await guard.async_record_block(40000) >= 40000
-        assert guard.diagnostics()["block_count"] == 1
+        assert guard.diagnostics("consumer-1")["block_count"] == 1
 
     run_in_hass(scenario)
 
@@ -529,8 +534,7 @@ def test_a_refused_extra_is_asked_for_once_and_costs_nothing_else(
                 assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
                 assert entry.runtime_data.connected
 
-                # A sensor that could never tell anything is not added
-                assert hass.states.get(ONLINE) is None
+                assert hass.states.get(ONLINE).state == "unknown"
                 await unload(hass, entry)
 
     run_in_hass(scenario)
@@ -547,11 +551,11 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
             fake.statuses["online"] = status
             with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
                 entry = await add_entry(hass)
+                await wait_until(lambda: "Toshiba asked to slow down" in caplog.text)
                 # The start has what it needs, since it asked for that before
                 assert entry.runtime_data.connected
                 assert hass.states.get("climate.living_room").state == "off"
-                # Commands wait now, and the log says why
-                assert "Toshiba asked to slow down" in caplog.text
+                assert hass.states.get(ONLINE).state == "unknown"
                 sent = fake.total
                 for _ in range(5):
                     await restart(hass, entry)
@@ -572,17 +576,137 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
     run_in_hass(scenario)
 
 
-def test_a_refusal_is_on_disk_at_once(run_in_hass) -> None:
-    """A crash right after it must not lead to another request."""
+def test_a_refusal_concerns_one_account_and_one_extra(run_in_hass) -> None:
+    """Toshiba may offer it to another account, whose units must not lose it."""
 
     async def scenario(hass: HomeAssistant) -> None:
         guard = await guard_module.async_get_guard(hass)
-        await guard.async_refuse("/extra")
+        guard.refuse("account-1", "/extra")
 
-        hass.data.pop(guard_module._DATA_GUARD)
-        guard = await guard_module.async_get_guard(hass)
-        assert guard.is_refused("/extra")
-        assert not guard.is_refused("/other")
+        assert guard.is_refused("account-1", "/extra")
+        assert not guard.is_refused("account-1", "/other")
+        assert not guard.is_refused("account-2", "/extra")
+        assert guard.diagnostics("account-1")["refused_extras"] == ["/extra"]
+        assert guard.diagnostics("account-2")["refused_extras"] == []
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("name", ["online", "mapping"])
+def test_a_command_that_waits_behind_a_block_is_not_sent(run_in_hass, name) -> None:
+    """The block holds from the moment that its answer arrives."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            fake.statuses[name] = 429
+            with patch(f"{API}.REQUEST_SPACING_S", 0.2):
+                refresh = asyncio.create_task(entry.runtime_data._async_refresh())
+                before = fake.requests[name]
+                await wait_until(lambda: fake.requests[name] > before)
+                with pytest.raises(HomeAssistantError):
+                    await set_temperature(hass)
+                with pytest.raises(ToshibaBlockedError):
+                    await refresh
+            assert fake.requests["command"] == 0
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(("status", "name"), [(429, "online"), (401, "mapping")])
+def test_a_refusal_holds_when_its_task_is_cancelled(run_in_hass, status, name) -> None:
+    """Home Assistant can stop between the answer and what follows it."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            fake.statuses[name] = status
+            guard = await guard_module.async_get_guard(hass)
+            with patch(f"{API}.REQUEST_SPACING_S", 60):
+                refresh = asyncio.create_task(
+                    entry.runtime_data._api.async_get_online([UNIT_ID])
+                    if name == "online"
+                    else entry.runtime_data._api.async_get_groups()
+                )
+                before = fake.requests[name]
+                await wait_until(lambda: fake.requests[name] > before)
+                await wait_until(
+                    lambda: bool(
+                        guard._data.get("block_count")
+                        or guard._data.get("rejected_tokens")
+                    )
+                )
+                refresh.cancel()
+            await unload(hass, entry)
+            sent = fake.total
+
+            for _ in range(3):
+                await restart(hass, entry)
+            assert fake.total == sent
+
+    run_in_hass(scenario)
+
+
+def test_a_token_found_rejected_is_not_sent_by_the_request_behind(run_in_hass) -> None:
+    """It passed the check before it had to wait for its turn."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            fake.statuses["mapping"] = 401
+            api = entry.runtime_data._api
+            answers = await asyncio.gather(
+                api.async_get_groups(),
+                api.async_get_groups(),
+                api.async_get_online([UNIT_ID]),
+                return_exceptions=True,
+            )
+            assert all(isinstance(answer, ToshibaAuthError) for answer in answers)
+            assert fake.requests["mapping"] == 2
+            assert fake.requests["online"] == 1
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_the_extras_wait_for_the_channel(run_in_hass) -> None:
+    """A refusal could keep it closed, and all entities unavailable."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.refuse_sockets = True
+            with (
+                patch(f"{MANAGER}.FIRST_CONNECTION_WAIT_S", 0.05),
+                patch(f"{REALTIME}.RETRY_MIN_S", 0.05),
+            ):
+                entry = await add_entry(hass)
+                await entry.runtime_data._async_refresh()
+                assert fake.requests["mapping"] == 2
+                assert fake.requests["online"] == 0
+                assert fake.requests["unit"] == 0
+
+                fake.refuse_sockets = False
+                await wait_until(lambda: fake.requests["unit"] == 1)
+                assert fake.requests["online"] == 1
+                await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_a_unit_that_left_the_list_is_not_asked_about(run_in_hass) -> None:
+    """It stays known for one more list, and Toshiba could refuse to tell about it."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = more_units(2)
+            entry = await add_entry(hass)
+            assert fake.asked_online == [["unit-0", "unit-1"]]
+
+            fake.units.pop()
+            await entry.runtime_data._async_refresh()
+            assert fake.asked_online[1:] == [["unit-0"]]
+            await unload(hass, entry)
 
     run_in_hass(scenario)
 
@@ -606,6 +730,24 @@ def test_a_token_rejected_by_the_channel_ends_the_start_without_extras(
     run_in_hass(scenario)
 
 
+def test_a_refusal_ends_what_was_known(run_in_hass) -> None:
+    """Nothing corrects it any more, not even what the unit publishes."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.offline = {UNIT_ID}
+            entry = await add_entry(hass)
+            assert hass.states.get(ONLINE).state == "off"
+
+            fake.statuses["online"] = 403
+            with pytest.raises(ToshibaBlockedError):
+                await entry.runtime_data._async_refresh()
+            assert hass.states.get(ONLINE).state == "unknown"
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
 def test_an_extra_is_asked_for_again_after_a_failure_that_can_pass(
     run_in_hass,
 ) -> None:
@@ -622,6 +764,12 @@ def test_an_extra_is_asked_for_again_after_a_failure_that_can_pass(
             await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 2
             assert hass.states.get(ONLINE).state == "on"
+
+            # A failure like that says nothing about the units either
+            fake.statuses["online"] = 503
+            await entry.runtime_data._async_refresh()
+            assert fake.requests["online"] == 3
+            assert hass.states.get(ONLINE).state == "on"
             await unload(hass, entry)
 
     run_in_hass(scenario)
@@ -637,12 +785,13 @@ def test_an_extra_is_tried_again_after_a_week(run_in_hass) -> None:
             del fake.statuses["online"]
             guard = await guard_module.async_get_guard(hass)
             path = "/api/AC/GetAllDeviceState"
-            guard._data["refused"][path] -= guard_module.REFUSED_S - 60
+            refused = guard._data["refused"][fake.consumer_id]
+            refused[path] -= guard_module.REFUSED_S - 60
 
             await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 1
 
-            guard._data["refused"][path] -= 120
+            refused[path] -= 120
             await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 2
             await unload(hass, entry)
@@ -679,7 +828,7 @@ def test_the_model_of_a_unit_is_asked_for_once(run_in_hass) -> None:
 
                 guard = await guard_module.async_get_guard(hass)
                 for saved in guard.cached("identities", fake.consumer_id).values():
-                    saved["at"] -= manager_module.IDENTITY_S
+                    saved["again"] -= manager_module.IDENTITY_S
                 await entry.runtime_data._async_refresh()
                 assert fake.requests["unit"] == 12
                 await unload(hass, entry)
@@ -706,6 +855,47 @@ def test_a_refused_model_is_not_asked_for_again(run_in_hass, status) -> None:
                 assert fake.requests["online"] == 7
                 assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
                 await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_a_unit_without_an_answer_does_not_hold_up_the_others(run_in_hass) -> None:
+    """Its turn comes again after a day, and that of the others goes on."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = more_units(3)
+            fake.failing_units = {"ac-0"}
+            entry = await add_entry(hass)
+            assert fake.asked_units == ["ac-0", "ac-1", "ac-2"]
+
+            for _ in range(3):
+                await entry.runtime_data._async_refresh()
+            assert len(fake.asked_units) == 3
+
+            guard = await guard_module.async_get_guard(hass)
+            saved = guard.cached("identities", fake.consumer_id)
+            saved["unit-0"]["again"] -= manager_module.IDENTITY_RETRY_S
+            await entry.runtime_data._async_refresh()
+            assert fake.asked_units[3:] == ["ac-0"]
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_a_unit_with_unusable_ids_costs_only_its_extras(run_in_hass, caplog) -> None:
+    """The setup used to be the place where that would have failed."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = more_units(2)
+            fake.units[0]["Id"] = None
+            entry = await add_entry(hass)
+
+            assert entry.state is ConfigEntryState.LOADED
+            assert fake.asked_units == ["ac-1"]
+            assert "Traceback" not in caplog.text
+            await unload(hass, entry)
 
     run_in_hass(scenario)
 
@@ -1032,7 +1222,7 @@ def test_reconfiguring_after_a_rejected_token_ends_the_request_for_a_password(
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             guard = hass.data[guard_module._DATA_GUARD]
-            await guard.async_reject_token(entry.data["access_token"])
+            guard.reject_token(entry.data["access_token"])
             await hass.config_entries.async_unload(entry.entry_id)
             await hass.config_entries.async_setup(entry.entry_id)
             await hass.async_block_till_done()

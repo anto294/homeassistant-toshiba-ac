@@ -170,7 +170,10 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             await self.state_changed()
 
     async def async_update_details(self, details: UnitDetails) -> None:
-        """Take what a new list of units says besides the state."""
+        """Take what a new list of units says besides the state.
+
+        What decides on the functions of the unit only counts from the next start.
+        """
         if details != self.details:
             self.details = details
             await self.state_changed()

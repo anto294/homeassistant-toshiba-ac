@@ -36,6 +36,8 @@ ONLINE_PATH = "/api/AC/GetAllDeviceState"
 UNIT_PATH = "/api/AC/GetCurrentACState"
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
+# Shorter for an extra, since a command may be waiting behind it
+EXTRA_TIMEOUT = aiohttp.ClientTimeout(total=10, connect=5)
 REQUEST_SPACING_S = 0.25
 
 # The app's WAF rules reject a browser-like User-Agent on some endpoints
@@ -144,6 +146,7 @@ async def _async_send(
     method: str,
     path: str,
     headers: dict[str, str],
+    limits: aiohttp.ClientTimeout = REQUEST_TIMEOUT,
     **kwargs: Any,
 ) -> tuple[int, str, str | None]:
     """Make the request, and return status, body and Retry-After."""
@@ -152,12 +155,13 @@ async def _async_send(
             method,
             BASE_URL + path,
             headers=headers,
-            timeout=REQUEST_TIMEOUT,
+            timeout=limits,
             **kwargs,
         ) as response:
             return (
                 response.status,
-                await response.text(),
+                # Text that cannot be decoded is an answer that cannot be used
+                await response.text(errors="replace"),
                 response.headers.get("Retry-After"),
             )
     except (aiohttp.ClientError, TimeoutError) as ex:
@@ -334,24 +338,35 @@ class ToshibaApi:
         requests for it and leaves the token. Only ask for one right after a request
         that Toshiba accepted, so that a token which stopped working is found there.
         """
-        self.check_token()
+        account = self._login.consumer_id
         async with self._spacing:
+            # Here, since the request before this one may have found the token rejected
+            self.check_token()
             await self._guard.async_before_request()
-            answer = await _async_send(
-                self._session, method, path, self._headers, **kwargs
+            status, text, retry_after = await _async_send(
+                self._session,
+                method,
+                path,
+                self._headers,
+                EXTRA_TIMEOUT if extra else REQUEST_TIMEOUT,
+                **kwargs,
             )
+            # What a refusal means holds before this awaits anything, so that neither
+            # the next request nor a cancelled task can miss it
+            blocked, asked = _rate_limit_wait(status, text, retry_after)
+            wait = self._guard.record_block(asked) if blocked else 0
+            # Toshiba's own failures, from 500, can pass
+            if extra and (blocked or 400 <= status < 500):
+                self._guard.refuse(account, path)
+            elif status == 401 and not blocked:
+                self._guard.reject_token(self._login.access_token)
+            if status != 200 or blocked:
+                await self._guard.async_save_now()
             await asyncio.sleep(REQUEST_SPACING_S)
-        status, text, retry_after = answer
 
-        blocked, asked = _rate_limit_wait(status, text, retry_after)
-        # Toshiba's own failures, from 500, can pass
-        if extra and (blocked or 400 <= status < 500):
-            await self._guard.async_refuse(path)
         if blocked:
-            wait = await self._guard.async_record_block(asked)
             raise ToshibaBlockedError(f"Toshiba answered {status}", wait)
         if status == 401 and not extra:
-            await self._guard.async_reject_token(self._login.access_token)
             raise ToshibaAuthError("Toshiba rejected the token")
         if status != 200:
             raise ToshibaConnectionError(f"{path}: HTTP {status}")
@@ -359,7 +374,8 @@ class ToshibaApi:
         body = _parse_body(path, text)
         if not body.get("IsSuccess"):
             if extra:
-                await self._guard.async_refuse(path)
+                self._guard.refuse(account, path)
+                await self._guard.async_save_now()
             raise ToshibaConnectionError(f"{path}: {body.get('StatusCode')}")
         await self._guard.async_record_success()
         return body.get("ResObj")
@@ -376,10 +392,18 @@ class ToshibaApi:
     @property
     def tells_online(self) -> bool:
         """Return whether Toshiba may tell which units are connected to it."""
-        return not self._guard.is_refused(ONLINE_PATH)
+        return not self._guard.is_refused(self._login.consumer_id, ONLINE_PATH)
 
-    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool]:
-        """Return which units are connected to Toshiba, as far as it tells."""
+    @property
+    def tells_identity(self) -> bool:
+        """Return whether Toshiba may tell the model of a unit."""
+        return not self._guard.is_refused(self._login.consumer_id, UNIT_PATH)
+
+    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool] | None:
+        """Return which units are connected to Toshiba, as far as it tells.
+
+        None means that this time there was no answer, so what is known still counts.
+        """
         if not unit_ids or not self.tells_online:
             return {}
         try:
@@ -388,7 +412,7 @@ class ToshibaApi:
             )
         except ToshibaConnectionError as ex:
             _LOGGER.debug("Toshiba does not tell which units are online: %s", ex)
-            return {}
+            return None if self.tells_online else {}
         return {
             unit["DeviceId"]: unit["ConnectionState"].lower() == "connected"
             for unit in (answer if isinstance(answer, list) else [])
@@ -399,7 +423,7 @@ class ToshibaApi:
 
     async def async_get_identity(self, ac_id: str) -> UnitIdentity | None:
         """Return the models and serial numbers of a unit, or None without an answer."""
-        if self._guard.is_refused(UNIT_PATH):
+        if not self.tells_identity:
             return None
         try:
             answer = await self._async_request(

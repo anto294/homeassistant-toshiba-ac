@@ -41,6 +41,7 @@ MAX_REJECTED_TOKENS = 20
 REFUSED_S = 7 * 24 * 3600
 
 REMEMBER_DELAY_S = 10
+SAVE_SOON_S = 1
 
 _RANDOM = secrets.SystemRandom()
 
@@ -85,6 +86,10 @@ class ToshibaGuard:
         """Write now. A delayed save would lose what a crash needs to remember."""
         await self._store.async_save(self._data)
 
+    def _save_soon(self) -> None:
+        """Write shortly, for what must not be lost if the task is cancelled first."""
+        self._store.async_delay_save(lambda: self._data, SAVE_SOON_S)
+
     # Requests and blocks
 
     async def async_before_request(self) -> None:
@@ -109,8 +114,12 @@ class ToshibaGuard:
         self._data["hour_requests"] = self._data.get("hour_requests", 0) + 1
         await self._async_save()
 
-    async def async_record_block(self, retry_after: float | None = None) -> float:
-        """Stop all requests after a 403 or a 429, and return for how many seconds."""
+    def record_block(self, retry_after: float | None = None) -> float:
+        """Stop all requests after a 403 or a 429, and return for how many seconds.
+
+        This and what follows a refusal hold at once, with nothing to await, so that no
+        other request can start in between.
+        """
         count = self._data.get("block_count", 0) + 1
         wait: float = min(BLOCK_BASE_S * 2 ** min(count - 1, 16), BLOCK_MAX_S)
         wait *= 1 + jitter(0, BLOCK_JITTER)
@@ -118,6 +127,12 @@ class ToshibaGuard:
             wait = max(wait, min(retry_after, BLOCK_MAX_S))
         self._data["block_count"] = count
         self._data["blocked_until"] = time.time() + wait
+        self._save_soon()
+        return wait
+
+    async def async_record_block(self, retry_after: float | None = None) -> float:
+        """Do the same, and return once it is on disk."""
+        wait = self.record_block(retry_after)
         await self._async_save()
         return wait
 
@@ -164,13 +179,13 @@ class ToshibaGuard:
         """Return whether Toshiba already refused this token."""
         return _digest(token) in self._data.get("rejected_tokens", [])
 
-    async def async_reject_token(self, token: str) -> None:
+    def reject_token(self, token: str) -> None:
         """Never send this token again, not even after a restart."""
         rejected = self._data.setdefault("rejected_tokens", [])
         if (digest := _digest(token)) not in rejected:
             rejected.append(digest)
             del rejected[:-MAX_REJECTED_TOKENS]
-            await self._async_save()
+            self._save_soon()
 
     async def async_accept_token(self, token: str) -> None:
         """Clear a rejection, in case a new login returns the same token."""
@@ -181,15 +196,16 @@ class ToshibaGuard:
 
     # Extras, which nothing depends on
 
-    def is_refused(self, path: str) -> bool:
-        """Return whether Toshiba refused this extra lately."""
-        since = self._data.get("refused", {}).get(path)
+    def is_refused(self, account: str, path: str) -> bool:
+        """Return whether Toshiba refused this extra to this account lately."""
+        since = self._data.get("refused", {}).get(account, {}).get(path)
         return since is not None and 0 <= time.time() - since < REFUSED_S
 
-    async def async_refuse(self, path: str) -> None:
+    def refuse(self, account: str, path: str) -> None:
         """Stop asking for an extra, not even after a restart."""
-        self._data.setdefault("refused", {})[path] = time.time()
-        await self._async_save()
+        refused = self._data.setdefault("refused", {}).setdefault(account, {})
+        refused[path] = time.time()
+        self._save_soon()
 
     # Answers that a restart can reuse
 
@@ -230,7 +246,7 @@ class ToshibaGuard:
         """Write what a delayed save still holds."""
         await self._async_save()
 
-    def diagnostics(self) -> dict[str, Any]:
+    def diagnostics(self, account: str) -> dict[str, Any]:
         """Return the counters, which hold no secret."""
         now = time.time()
         return {
@@ -239,7 +255,9 @@ class ToshibaGuard:
             "requests_this_hour": self._data.get("hour_requests", 0),
             "hourly_budget": HOURLY_REQUEST_BUDGET,
             "refused_extras": [
-                path for path in self._data.get("refused", {}) if self.is_refused(path)
+                path
+                for path in self._data.get("refused", {}).get(account, {})
+                if self.is_refused(account, path)
             ],
         }
 

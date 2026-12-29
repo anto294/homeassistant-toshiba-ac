@@ -120,7 +120,7 @@ def test_an_unreachable_server_is_a_connection_error(run_in_hass) -> None:
             result = await send_form(hass)
         assert result["errors"] == {"base": "cannot_connect"}
         guard = hass.data[guard_module._DATA_GUARD]
-        assert guard.diagnostics()["block_count"] == 0
+        assert guard.diagnostics("consumer-1")["block_count"] == 0
         assert guard._recent_failures(ACCOUNT["username"]) == []
 
     run_in_hass(scenario)
@@ -377,7 +377,7 @@ def test_a_block_on_reconnecting_waits_as_long_as_it_says(run_in_hass) -> None:
                 await asyncio.sleep(0.1)
                 assert fake.requests["channel"] == 2
                 guard = hass.data[guard_module._DATA_GUARD]
-                assert guard.diagnostics()["blocked_for_s"] >= 7100
+                assert guard.diagnostics("consumer-1")["blocked_for_s"] >= 7100
                 await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

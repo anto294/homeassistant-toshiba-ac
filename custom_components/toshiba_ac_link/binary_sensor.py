@@ -51,8 +51,8 @@ async def async_setup_entry(
             new_entities.append(ToshibaAcProblemEntity(device))
         if device.details.silent_night is not None:
             new_entities.append(ToshibaAcSilentNightEntity(device))
-        if device_manager.tells_online:
-            new_entities.append(ToshibaAcConnectionEntity(device))
+        # Unknown if Toshiba does not tell, which it may do later
+        new_entities.append(ToshibaAcConnectionEntity(device))
 
     if new_entities:
         _LOGGER.info("Adding %d binary sensor entities", len(new_entities))

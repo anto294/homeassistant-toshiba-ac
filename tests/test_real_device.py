@@ -39,6 +39,7 @@ from .fake_toshiba import (
     UNIT_ID,
     FakeToshiba,
     add_real_entry,
+    extras_done,
     run_fake_toshiba,
     wait_until,
 )
@@ -400,27 +401,32 @@ def test_the_device_shows_the_model_and_the_serial_number(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
-def test_a_model_that_is_learned_later_updates_the_device(run_in_hass) -> None:
-    """A start that reuses the list does not ask, so the next list does."""
+def test_a_model_that_is_learned_later_updates_the_device(run_in_hass, caplog) -> None:
+    """The first start registers the device before Toshiba tells it."""
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
-            fake.statuses["unit"] = 500
-            entry = await add_real_entry(hass)
+            fake.online_delay_s = 0.2
+            fake.identities["ac-id"] = MODELS
+            entry = await add_real_entry(hass, wait_for_extras=False)
             assert (the_device(hass).model, the_device(hass).model_id) == (
                 "Model 2",
                 None,
             )
 
-            del fake.statuses["unit"]
-            fake.identities["ac-id"] = MODELS
-            await entry.runtime_data._async_refresh()
+            await extras_done(entry)
             assert the_device(hass).model == "RAS-B10N4KVSG-E"
             assert the_device(hass).serial_number == "12345678"
 
             await hass.config_entries.async_reload(entry.entry_id)
             assert the_device(hass).model == "RAS-B10N4KVSG-E"
-            assert fake.requests["unit"] == 2
+            assert fake.requests["unit"] == 1
+
+            # A list that starts to tell it goes first
+            fake.units[0]["Fcu"] = {"model_name": "RAS-B13N4KVSG-E"}
+            await entry.runtime_data._async_refresh()
+            assert the_device(hass).model == "RAS-B13N4KVSG-E"
+            assert "deprecated" not in caplog.text
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)
