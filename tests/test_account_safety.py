@@ -167,7 +167,11 @@ def test_restarts_cannot_exceed_the_hourly_budget(run_in_hass) -> None:
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
-            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+            with (
+                patch(f"{MANAGER}.UNITS_CACHE_S", 0),
+                # The last start can lack a request for the channel, and waits this long
+                patch(f"{MANAGER}.FIRST_CONNECTION_WAIT_S", 0.5),
+            ):
                 for _ in range(HOURLY_REQUEST_BUDGET):
                     await restart(hass, entry)
             assert fake.total <= HOURLY_REQUEST_BUDGET
