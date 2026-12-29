@@ -26,6 +26,7 @@ from custom_components.toshiba_ac_link.toshiba.properties import (
 
 from .conftest import ACCOUNT
 from .fake_toshiba import (
+    RUNNING_STATE,
     UNIT_ID,
     add_real_entry as add_entry,
     make_jwt,
@@ -312,6 +313,28 @@ def test_the_filter_and_the_silent_night_come_with_the_list(run_in_hass) -> None
             await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()
             assert hass.states.get(night).state == "on"
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("group", [{"ACList": None}, {}, None, "group"])
+def test_a_group_without_units_costs_nothing(run_in_hass, group) -> None:
+    """What a unit tells is also written to the saved list, group by group."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.other_groups = [group]
+            entry = await add_entry(hass)
+            online = "binary_sensor.living_room_connectivity"
+            assert hass.states.get(online).state == "on"
+            assert fake.requests["unit"] == 1
+
+            state = RUNNING_STATE
+            await fake.publish("CMD_FCU_FROM_AC", {"data": state})
+            await wait_until(
+                lambda: hass.states.get("climate.living_room").state == "cool"
+            )
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

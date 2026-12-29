@@ -58,6 +58,7 @@ class FakeToshiba:
         self.consumer_id = "consumer-1"
         self.token = make_jwt()
         self.units: list[dict[str, Any]] = [self.unit()]
+        self.other_groups: list[Any] = []
         self.sockets: list[web.WebSocketResponse] = []
         self.refuse_sockets = False
         self.channel_tokens: set[str] = set()
@@ -135,7 +136,9 @@ class FakeToshiba:
 
     async def mapping(self, _request: web.Request) -> web.Response:
         """Handle the list of units."""
-        return self._refusal("mapping") or self._answer([{"ACList": self.units}])
+        return self._refusal("mapping") or self._answer(
+            [{"ACList": self.units}, *self.other_groups]
+        )
 
     async def online(self, request: web.Request) -> web.Response:
         """Tell which of the given units are connected."""

@@ -231,7 +231,8 @@ class ToshibaGuard:
         if not cached:
             return
         for group in cached["groups"]:
-            for unit in group.get("ACList", []) if isinstance(group, dict) else []:
+            # A group without units can hold null here
+            for unit in (group.get("ACList") or []) if isinstance(group, dict) else []:
                 if isinstance(unit, dict) and unit.get("DeviceUniqueId") == unit_id:
                     unit.update(fields)
         self._store.async_delay_save(lambda: self._data, REMEMBER_DELAY_S)
