@@ -790,6 +790,8 @@ def test_a_unit_that_left_the_list_is_not_asked_about(run_in_hass) -> None:
             fake.units.pop()
             await entry.runtime_data._async_refresh()
             assert fake.asked_online[1:] == [["unit-0"]]
+            # What was known about it must not count again with each new answer
+            assert [d.online for d in entry.runtime_data.devices] == [True, None]
             await unload(hass, entry)
 
     run_in_hass(scenario)

@@ -252,7 +252,8 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         listed = self._listed
         if listed and self._api.tells_online:
             online = await self._api.async_get_online([d.ac_unique_id for d in listed])
-            for device in listed:
+            # Of all units, so that one which the list lacks does not keep an old answer
+            for device in self.devices:
                 await device.async_set_online(online.get(device.ac_unique_id))
             self._keep_online(time.time())
         await self._async_identify_units(listed)
