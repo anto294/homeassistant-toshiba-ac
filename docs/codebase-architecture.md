@@ -19,7 +19,7 @@ supports. A device without energy monitoring gets no energy sensor.
 
 | Transport | Purpose | Direction |
 |-----------|---------|-----------|
-| HTTPS | Login, list of units, socket address, commands, energy | Request and response |
+| HTTPS | Login, list of units, socket address, commands, energy, connection and models of the units | Request and response |
 | Azure Web PubSub, over one WebSocket | What the units publish | Push |
 
 The list of units gives the full state at the start, and every 30 minutes as a safety
@@ -57,7 +57,7 @@ Each frame is a Web PubSub message from the group of one unit, with this in `dat
 | `sourceId` | The `DeviceUniqueId` of the unit |
 | `cmd` | `CMD_FCU_FROM_AC` for a state, `CMD_HEARTBEAT` for temperatures |
 | `messageId` | A counter of the unit, or `MB_...` when it repeats a client's command |
-| `payload` | `{"data": "<hex state>"}`, or one hex byte per heartbeat value |
+| `payload` | `{"data": "<hex state>"}`, or one hex byte per heartbeat value. According to the app, a state can also hold `silentNightStatus`, or that alone: a byte of flags, with bit 0 for a schedule that is set and bit 1 for one that is on now, and its two hours |
 
 A state is either full, or partial with `ff` in the fields that did not change, so it is
 always merged. Measured on two accounts:
@@ -73,7 +73,7 @@ always merged. Measured on two accounts:
 A heartbeat has one hex byte per field, signed for the fields whose name holds `Temp`,
 with the encoding of the temperatures of the state: 126 is -1 °C, and 127, -128 and -1
 mean no data. In the other fields 254 and 255 mean no data. Besides `iTemp` and `oTemp`,
-`toshiba/heartbeat.py` keeps these, whose meaning comes from
+`toshiba/heartbeat.py` keeps these. The meaning of the first five comes from
 [vmvelev/Toshiba-AC-control#21](https://github.com/vmvelev/Toshiba-AC-control/pull/21) and
 was not measured here:
 
@@ -87,8 +87,8 @@ was not measured here:
 | `cduTsTemp` | Suction temperature |
 | `cduTeTemp` | Outdoor coil temperature |
 
-The texts about faults in the app 6.13.0 name the sensors TC, TCj, TD, TS and TE, which
-confirms the temperatures. The app ignores `CMD_HEARTBEAT`, so it says nothing about the
+The texts about faults in the app 6.13.0 name the sensors TC, TCj, TD, TS and TE. That
+confirms `fcuTcTemp` and `cduTdTemp`, and tells what the last two are. The app ignores `CMD_HEARTBEAT`, so it says nothing about the
 scale of the fan speed or the unit of the current.
 
 Measured on 5 model 2 units that were off: every heartbeat held all twelve fields,
@@ -133,7 +133,9 @@ fires for every heartbeat with a value, while `on_state_changed_callback` only f
 
 ## The state and the merit string
 
-Read from the code of the app 6.13.0. Nothing measured on a unit contradicts it. A state
+Read from the code of the app 6.13.0. What was measured on units agrees with it, except that
+a Daiseikai 10 has H.DA without the bit for it, so that is also learned from what a unit
+reports. A state
 has 28 bytes, 22 in the app 6.12.2, and a unit can send fewer. The client reads the first
 19, and sends 22. In a command, `ff` leaves a field alone.
 
@@ -163,14 +165,15 @@ The merit string has four hex digits, 16 bits, the highest first:
 | 4 to 2 | Heat map, smart sensing, H.DA | Not used |
 | 1, 0 | Fixed vertical positions, energy | Power selection, five fan speeds |
 
-Model 1 has only the basic functions, and models 1 and 2 no energy and no fixed positions,
-whatever their bits say. Vanes that move apart also need `FixGrillSupport` in the list of
-units, unless the unit reported them.
+Model 1 has only the basic functions, and models 1 and 2 no energy, no fixed positions and no
+vanes that move apart, whatever their bits say. Those vanes also need `FixGrillSupport` in
+the list of units, unless the unit reported them.
 
 Commercial units are light commercial, VRF and IMS units. Their modes are in `OpeMode`
 (bit 0 fan, 1 cool, 2 dry, 3 heat, 5 auto), their limits in fields such as `Cool_temp_min`,
 and `FlapSetting` is `00` without vanes. Their frost protection has one target,
-`Frost_protect_temp`, sent as it is, while the home units add 16 to theirs.
+`Frost_protect_temp`, sent as it is, while the home units add 16 to theirs. Leaving it
+without a known earlier target sends 18 °C, not 20.
 
 A list can lack one of these fields for once, so what an earlier one told still counts, until
 the next start. The modes and the vanes that a later list tells wait for that start too, since

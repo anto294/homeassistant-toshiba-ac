@@ -5,7 +5,7 @@ rules:
   action-setup: done
   appropriate-polling:
     status: exempt
-    comment: Updates are pushed. The client fetches the state of all units every 30 minutes and energy every hour, and Home Assistant does not poll.
+    comment: Updates are pushed. The client fetches the state of all units, and which ones are connected, every 30 minutes and energy every hour, and Home Assistant does not poll.
   brands: done
   common-modules: done
   config-flow: done

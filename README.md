@@ -6,7 +6,7 @@
 
 **Website:** [drsprojects.app/toshiba-ac-link](https://drsprojects.app/toshiba-ac-link/) · **Docs:** [docs.drsprojects.app/toshiba-ac-link](https://docs.drsprojects.app/toshiba-ac-link/)
 
-This integration lets you monitor and control Toshiba air conditioners with a Wi-Fi module or adapter from Home Assistant: mode, temperature, fan, vanes, power presets, comfort functions, temperatures and energy use. It uses the same cloud service and the same realtime channel as the current Toshiba app, with its own client and no other dependencies, and it is built so that restarts of Home Assistant cannot harm your Toshiba account.
+This integration lets you monitor and control Toshiba air conditioners with a Wi-Fi module or adapter from Home Assistant: mode, temperature, fan, vanes, power presets, comfort functions, temperatures and energy use. It uses the same cloud service and the same realtime channel as the current Toshiba app, with its own client and no other dependencies, and it is built to spare your Toshiba account, even if Home Assistant restarts again and again.
 
 > [!NOTE]
 > Toshiba AC Link started as a fork of [h4de5/home-assistant-toshiba_ac](https://github.com/h4de5/home-assistant-toshiba_ac), and includes work from [vmvelev/home-assistant-toshiba_ac](https://github.com/vmvelev/home-assistant-toshiba_ac). It is a separate integration with its own `toshiba_ac_link` domain, so please report problems [here](https://github.com/anto294/homeassistant-toshiba-ac/issues), not to those projects. See [Differences from those projects](#differences-from-those-projects).
@@ -101,13 +101,13 @@ Each unit becomes a device, with its model and serial number if Toshiba knows th
 | Energy consumption | Sensor | In Wh since the start of the year. Works with the Energy dashboard |
 | Indoor fan speed, indoor coil, outdoor coil, discharge and suction temperature, compressor frequency, compressor current | Sensor | Diagnostic, disabled at first. See [Heartbeat values](#heartbeat-values) |
 | Self cleaning | Binary sensor | On while the unit is cleaning itself, which can start when you turn it off after at least 30 minutes in cool or dry, and ends by itself. The climate entity shows off during this time, while the Toshiba app shows on. In the app, a second off stops the cleaning early. `climate.turn_off` sends the same command, but this has not been tried on a real unit |
-| Connectivity | Binary sensor | Diagnostic. Whether the unit is connected to Toshiba through its Wi-Fi. Checked with each list of units, about every 30 minutes, and turned on sooner by what the unit sends. Unknown if Toshiba does not tell. A unit that is not connected keeps its last known values in the other entities, and does not get commands |
-| Filter time left | Sensor | Diagnostic. The hours until the filter needs cleaning, 0 when it is due, and unknown while nothing counts them. Only on units whose list entry has this count, which you start in the Toshiba app |
+| Connectivity | Binary sensor | Diagnostic. Whether the unit is connected to Toshiba through its Wi-Fi. Checked with each list of units, about every 30 minutes, and turned on sooner by what the unit sends. Unknown if Toshiba does not tell. A unit that is not connected keeps its last known values in the other entities, and commands do not reach it |
+| Filter time left | Sensor | Diagnostic. The hours until the filter needs cleaning, 0 when it is due, and unknown while nothing counts them, which you start in the Toshiba app. Only on units that Toshiba lists as able to count them |
 | Silent night mode | Binary sensor | Diagnostic, disabled at first. On while the schedule that keeps the outdoor unit quiet is running, which can limit other functions. Only on units whose list entry tells it |
 | Problem | Binary sensor | Diagnostic. On when the unit reports a fault, with its code in the `error_code` attribute. Unknown while the unit does not tell. See [Problem codes](#problem-codes) |
 | Outdoor unit silent mode | Select | Off, Silent 1, Silent 2 |
 | Fireplace mode | Select | Off, Fireplace 1, Fireplace 2 |
-| 8 °C mode | Switch | Frost protection, with a target of 5 to 13 °C, or to 16 °C on model 3 units. Turning it on sets the target to 8 °C. Turning it off goes back to the target from before Home Assistant turned it on, or to 20 °C if that is not known, such as after a restart or when it was turned on in the app |
+| 8 °C mode | Switch | Frost protection, with a target of 5 to 13 °C, or to 16 °C on model 3 units. Turning it on sets the target to 8 °C. Turning it off goes back to the target from before Home Assistant turned it on, or to 20 °C if that is not known, such as after a restart or when it was turned on in the app. Commercial units have one target of their own for it, and go back to 18 °C instead of 20 °C |
 | Air purifier | Switch | |
 | ECO mode | Switch | |
 | High power mode | Switch | |
@@ -158,7 +158,7 @@ Each unit sends a heartbeat now and then, about every 15 minutes on the units of
 | Suction temperature | °C | The refrigerant going back to the compressor |
 | Outdoor coil temperature | °C | The heat exchanger of the outdoor unit |
 
-Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. For the temperatures, the names of the sensors in the texts of the Toshiba app agree with it. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it. On the model 2 units in [Tested units](#tested-units), a unit that is off sends no value for any of them, so they are unknown while it is off. What they show on a running unit has not been seen yet, and other units may not send every value. The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
+Toshiba documents none of these. The meaning of the first five comes from another project, which compared units that were running, stopped and off. The texts of the Toshiba app name the temperature sensors, which confirms two of those and tells what the last two are. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it. On the model 2 units in [Tested units](#tested-units), a unit that is off sends no value for any of them, so they are unknown while it is off. What they show on a running unit has not been seen yet, and other units may not send every value. The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
 
 An entity ID comes from the name of the unit in the app and the name of the entity in the language of your Home Assistant, and can start with the area of the unit. For example, the same switch can be `switch.living_room_eco_mode`, `switch.clima_soggiorno_modalita_eco` or `switch.soggiorno_clima_soggiorno_modalita_eco`. Check yours under **Settings → Devices & services**, also when you copy the examples below.
 
@@ -183,10 +183,10 @@ If the WebSocket drops, the entities of that account become unavailable, and the
 Toshiba limits requests and locks accounts after failed logins, without saying where the limits are. This integration is built around that, although nothing can guarantee that Toshiba never blocks an account:
 
 - It logs in only when you send a form, so a restart can never repeat a login.
-- A restart reuses a recent list of units, so it costs one request, for opening the channel, or three after 15 minutes. Running on for 5 minutes adds two more, to correct what it reused.
+- A restart reuses a recent list of units, so it costs one request, for opening the channel, or three after 15 minutes. After an hour, one more reads the energy if a unit reports it, and once a month one for each unit asks for its model. Running on for 5 minutes adds two more, to correct what it reused.
 - A request for something extra, which nothing depends on, is not repeated for a week if Toshiba refuses it, or for a day if it keeps failing, and never costs you the login.
 - If Toshiba answers 403 or 429, or says "Too many requests" in any refusal, all requests stop for at least 15 minutes, doubling up to a day, even across restarts. It does not ask for your password in that case, and the form does not count it as a wrong password.
-- It stays below 120 requests per hour. Past that, requests and commands wait until the hour ends, so a restart loop cannot go on sending.
+- It stays below 120 requests per hour. Past that it sends nothing until the hour ends, and a command fails with an error, so a restart loop cannot go on sending.
 - A token that Toshiba rejected is never sent again, and Home Assistant asks for the password.
 - The form stops after 3 failed logins in an hour on one account.
 
@@ -269,7 +269,7 @@ Results with other units are welcome in the [issues](https://github.com/anto294/
 Automated tests cover the rest against a local stand-in for Toshiba, but these have not been tried on a real unit yet:
 
 - Model 3 units inside Home Assistant, including their energy sensor. They were tried with the client alone.
-- The air purifier and independent vanes, which the tested units do not have.
+- The air purifier, H.DA, and horizontal vanes, independent or not, which the tested units do not have.
 - Toggling during self cleaning, and a unit joining or leaving the account.
 - The heartbeat sensors on a running unit.
 - Commercial units: light commercial, VRF and IMS, which are Toshiba's models 5 to 7. Their rules come from the code of the Toshiba app.

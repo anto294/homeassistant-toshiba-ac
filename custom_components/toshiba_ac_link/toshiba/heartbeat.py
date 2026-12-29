@@ -2,9 +2,10 @@
 
 Besides the indoor and outdoor temperature, a CMD_HEARTBEAT carries what the indoor
 and outdoor units are doing. Toshiba documents none of it, and its app ignores it. The
-meaning of the fields below comes from vmvelev/Toshiba-AC-control pull request 21, which
-compared them with units that were running, stopped and off. For the temperatures, the
-app's texts about faults agree: they name the sensors TC, TD, TS and TE.
+meaning of most fields below comes from vmvelev/Toshiba-AC-control pull request 21, which
+compared them with units that were running, stopped and off. The app's texts about faults
+name the sensors TC, TD, TS and TE. That confirms two temperatures, and tells what the
+suction and the outdoor coil ones are.
 """
 
 from __future__ import annotations
