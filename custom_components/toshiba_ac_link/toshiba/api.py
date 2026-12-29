@@ -318,6 +318,12 @@ class ToshibaApi:
         if expiry is not None and expiry <= time.time():
             raise ToshibaAuthError("The token expired")
 
+    @property
+    def token_days_left(self) -> int | None:
+        """Return the days until the token expires, or None if it does not say."""
+        expiry = token_expiry(self._login.access_token)
+        return None if expiry is None else round((expiry - time.time()) / 86400)
+
     async def _async_request(
         self, method: str, path: str, *, extra: bool = False, **kwargs: Any
     ) -> Any:

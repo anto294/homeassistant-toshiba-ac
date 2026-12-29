@@ -20,6 +20,11 @@ trouble.
 **The password is not stored.** It has no use after the login, and what is not stored
 cannot be retried. When a token stops working, Home Assistant asks for the password.
 
+**The token is not renewed.** The app 6.13.0 reads a refresh token from the login, and
+uses it after a 401. The path of that request is not public, and this client does not
+guess at requests, so it keeps no refresh token. The diagnostics show how many days the
+access token has left, which would tell if Toshiba made it shorter.
+
 Three forms log in, once for each time the user sends them: setup, reauthentication, and
 reconfiguration. The last two keep the stored `device_id`. Reconfiguration can change the
 username, so it compares the `consumerId` of the answer with the entry, and drops the

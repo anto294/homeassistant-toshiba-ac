@@ -523,6 +523,26 @@ def test_diagnostics_hold_no_token_or_address(run_in_hass) -> None:
             assert result["client"]["connected"] is True
             assert result["client"]["requests_this_hour"] == 5
             assert result["client"]["refused_extras"] == []
+            assert result["client"]["token_days_left"] == 730
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_the_diagnostics_of_a_token_that_does_not_say_when_it_expires(
+    run_in_hass,
+) -> None:
+    """It still works, since Toshiba decides."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.token = "opaque"
+            entry = await add_entry(hass)
+
+            result = await async_get_config_entry_diagnostics(hass, entry)
+
+            assert result["client"]["token_days_left"] is None
+            assert result["client"]["connected"] is True
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

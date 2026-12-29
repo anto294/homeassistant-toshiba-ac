@@ -496,5 +496,6 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         return {
             "connected": self.connected,
             "messages_received": self._message_count,
+            "token_days_left": self._api.token_days_left,
             **self._guard.diagnostics(),
         }
