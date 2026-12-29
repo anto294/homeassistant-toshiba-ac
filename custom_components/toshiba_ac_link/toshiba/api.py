@@ -411,7 +411,10 @@ class ToshibaApi:
         return not self._guard.is_refused(self._login.consumer_id, UNIT_PATH)
 
     async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool]:
-        """Return which units are connected to Toshiba, as far as it tells."""
+        """Return which units are connected to Toshiba, as far as it tells.
+
+        Nothing after a refusal, while a failure that can pass is raised.
+        """
         if not unit_ids or self._guard.is_refused(self._login.consumer_id, ONLINE_PATH):
             return {}
         try:
@@ -419,6 +422,8 @@ class ToshibaApi:
                 "POST", ONLINE_PATH, extra=True, json=unit_ids
             )
         except ToshibaConnectionError as ex:
+            if not self._guard.is_refused(self._login.consumer_id, ONLINE_PATH):
+                raise
             _LOGGER.debug("Toshiba does not tell which units are online: %s", ex)
             return {}
         return {
@@ -429,20 +434,14 @@ class ToshibaApi:
             and isinstance(unit.get("ConnectionState"), str)
         }
 
-    async def async_get_identity(self, ac_id: str) -> UnitIdentity | None:
-        """Return the models and serial numbers of a unit, or None without an answer."""
-        if not self.tells_identity:
-            return None
-        try:
-            answer = await self._async_request(
-                "GET",
-                UNIT_PATH,
-                extra=True,
-                params={"ACId": ac_id, "consumerId": self._login.consumer_id},
-            )
-        except ToshibaConnectionError as ex:
-            _LOGGER.debug("Toshiba does not tell the model of a unit: %s", ex)
-            return None
+    async def async_get_identity(self, ac_id: str) -> UnitIdentity:
+        """Return the models and serial numbers of a unit."""
+        answer = await self._async_request(
+            "GET",
+            UNIT_PATH,
+            extra=True,
+            params={"ACId": ac_id, "consumerId": self._login.consumer_id},
+        )
         # The answer also holds where the unit is, which nothing here keeps
         return UnitIdentity.from_unit(answer if isinstance(answer, dict) else {})
 

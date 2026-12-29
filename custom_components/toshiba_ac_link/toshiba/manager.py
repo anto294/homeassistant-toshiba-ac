@@ -242,6 +242,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Ask for the extras of the units in the last list.
 
         Not of others, since one that left could be refused, and that counts for all.
+        A failure ends this turn, so that commands do not wait behind the next ones.
         """
         listed = self._listed
         online = await self._api.async_get_online([d.ac_unique_id for d in listed])
@@ -353,8 +354,6 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             # Before the request, so that whatever happens to it, others get their turn
             await self._async_save_identity(device, known, IDENTITY_RETRY_S)
             answer = await self._api.async_get_identity(device.ac_id)
-            if answer is None:
-                continue
             identity = answer.or_else(known)
             await self._async_save_identity(device, identity, IDENTITY_S)
             self._set_identity(device, device.details.identity.or_else(identity))

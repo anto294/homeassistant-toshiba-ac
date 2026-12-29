@@ -25,6 +25,7 @@ from custom_components.toshiba_ac_link.toshiba import (
 from custom_components.toshiba_ac_link.toshiba.errors import (
     ToshibaAuthError,
     ToshibaBlockedError,
+    ToshibaConnectionError,
 )
 from custom_components.toshiba_ac_link.toshiba.guard import (
     BLOCK_BASE_S,
@@ -650,13 +651,16 @@ def test_a_refusal_holds_when_its_task_is_cancelled(run_in_hass, status, name) -
             sent = fake.total - fake.requests["channel"]
 
             for _ in range(3):
-                await restart(hass, entry)
+                # A start with the saved list waits this long for a channel in a block
+                with patch(f"{MANAGER}.FIRST_CONNECTION_WAIT_S", 0.5):
+                    await restart(hass, entry)
                 if status == 200:
                     await entry.runtime_data._async_refresh()
             if status == 200:
                 assert fake.requests["online"] == before + 1
             else:
                 assert fake.total - fake.requests["channel"] == sent
+            await unload(hass, entry)
 
     run_in_hass(scenario)
 
@@ -805,7 +809,8 @@ def test_an_extra_is_asked_for_again_after_a_failure_that_can_pass(
 
             # A failure like that says nothing about the units either
             fake.statuses["online"] = 503
-            await entry.runtime_data._async_refresh()
+            with pytest.raises(ToshibaConnectionError):
+                await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 3
             assert hass.states.get(ONLINE).state == "on"
             await unload(hass, entry)
@@ -905,16 +910,18 @@ def test_a_unit_without_an_answer_does_not_hold_up_the_others(run_in_hass) -> No
             fake.units = more_units(3)
             fake.failing_units = {"ac-0"}
             entry = await add_entry(hass)
-            assert fake.asked_units == ["ac-0", "ac-1", "ac-2"]
+            # A failure ends the turn, since the next ones could take as long
+            assert fake.asked_units == ["ac-0"]
 
             for _ in range(3):
                 await entry.runtime_data._async_refresh()
-            assert len(fake.asked_units) == 3
+            assert fake.asked_units == ["ac-0", "ac-1", "ac-2"]
 
             guard = await guard_module.async_get_guard(hass)
             saved = guard.cached("identities", fake.consumer_id)
             saved["unit-0"]["again"] -= manager_module.IDENTITY_RETRY_S
-            await entry.runtime_data._async_refresh()
+            with pytest.raises(ToshibaConnectionError):
+                await entry.runtime_data._async_refresh()
             assert fake.asked_units[3:] == ["ac-0"]
             await unload(hass, entry)
 
@@ -934,7 +941,8 @@ def test_a_unit_that_is_refused_goes_last_the_next_time(run_in_hass) -> None:
             guard = await guard_module.async_get_guard(hass)
             guard._data["refused"].clear()
             guard.cached("identities", fake.consumer_id)["unit-0"]["again"] = 1
-            await entry.runtime_data._async_refresh()
+            with pytest.raises(ToshibaConnectionError):
+                await entry.runtime_data._async_refresh()
             assert fake.asked_units[1:] == ["ac-1", "ac-2", "ac-0"]
             await unload(hass, entry)
 

@@ -18,6 +18,7 @@ from custom_components.toshiba_ac_link.diagnostics import (
 )
 from custom_components.toshiba_ac_link.toshiba.api import token_expiry
 from custom_components.toshiba_ac_link.toshiba.device import ToshibaAcDevice
+from custom_components.toshiba_ac_link.toshiba.errors import ToshibaConnectionError
 from custom_components.toshiba_ac_link.toshiba.properties import (
     ToshibaAcMode,
     ToshibaAcStatus,
@@ -228,7 +229,8 @@ def test_the_connection_sensor_follows_the_unit(run_in_hass) -> None:
                 fake.statuses["online"] = status
                 if status:
                     await wait_until(lambda: entry.runtime_data.connected)
-                    await entry.runtime_data._async_refresh()
+                    with pytest.raises(ToshibaConnectionError):
+                        await entry.runtime_data._async_refresh()
                 await hass.config_entries.async_reload(entry.entry_id)
                 await hass.async_block_till_done()
                 assert hass.states.get(online).state == "on"
