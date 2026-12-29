@@ -132,10 +132,11 @@ class ToshibaAcFeatures:
         ac_model_id: str,
         operation_modes: t.Optional[int] = None,
         has_vanes: bool = True,
+        has_frost_target: bool = True,
     ) -> ToshibaAcFeatures:
         if ac_model_id in COMMERCIAL_MODELS:
             return cls._of_commercial_unit(
-                merit_feature_hexstring, operation_modes, has_vanes
+                merit_feature_hexstring, operation_modes, has_vanes, has_frost_target
             )
 
         s_ac_status = list(ToshibaAcStatus)
@@ -254,11 +255,13 @@ class ToshibaAcFeatures:
         merit_feature_hexstring: str,
         operation_modes: t.Optional[int],
         has_vanes: bool,
+        has_frost_target: bool,
     ) -> ToshibaAcFeatures:
         """Read a commercial unit, whose merit string has other meanings.
 
         Its modes are a field of their own. Without that field all are offered, since
-        nothing else tells which ones it lacks.
+        nothing else tells which ones it lacks. The frost protection needs the target
+        that goes with it, which nothing can guess.
         """
         merit = int(f"{merit_feature_hexstring:<04.4}", base=16)
         modes = [
@@ -277,7 +280,7 @@ class ToshibaAcFeatures:
             ToshibaAcFanMode.HIGH,
         ]
         merit_a = [ToshibaAcMeritA.NONE, ToshibaAcMeritA.OFF]
-        if merit & 0x0100:
+        if merit & 0x0100 and has_frost_target:
             merit_a.append(ToshibaAcMeritA.HEATING_8C)
         pure_ion = [ToshibaAcAirPureIon.NONE, ToshibaAcAirPureIon.OFF]
         if merit & 0x80:

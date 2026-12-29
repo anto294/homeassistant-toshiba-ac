@@ -172,8 +172,8 @@ the list of units, unless the unit reported them.
 Commercial units are light commercial, VRF and IMS units. Their modes are in `OpeMode`
 (bit 0 fan, 1 cool, 2 dry, 3 heat, 5 auto), their limits in fields such as `Cool_temp_min`,
 and `FlapSetting` is `00` without vanes. Their frost protection has one target,
-`Frost_protect_temp`, sent as it is, while the home units add 16 to theirs. Leaving it
-without a known earlier target sends 18 °C, not 20.
+`Frost_protect_temp`, sent as it is, while the home units add 16 to theirs. Without that
+field it is not offered. Leaving it without a known earlier target sends 18 °C, not 20.
 
 A list can lack one of these fields for once, so what an earlier one told still counts, until
 the next start. The modes and the vanes that a later list tells wait for that start too, since

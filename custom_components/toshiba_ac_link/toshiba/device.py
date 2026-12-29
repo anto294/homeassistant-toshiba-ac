@@ -139,6 +139,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             ac_model_id,
             self.details.operation_modes,
             self.details.has_vanes,
+            self.details.frost_target is not None,
         )
         self._declares_independent_vanes = ToshibaAcFeatures.declares_independent_vanes(
             merit_feature, ac_model_id

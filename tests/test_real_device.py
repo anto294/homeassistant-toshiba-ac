@@ -561,6 +561,28 @@ def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
     run_in_hass(scenario)
 
 
+def test_a_frost_protection_without_a_known_target_is_not_offered(run_in_hass) -> None:
+    """Without it the unit would go on with the target of the room."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= COMMERCIAL_UNIT
+            switch = "switch.living_room_8_degc_mode"
+            entry = await add_real_entry(hass)
+            assert hass.states.get(switch) is not None
+
+            fake.units[0]["Frost_protect_temp"] = "ff"
+            await entry.runtime_data._async_refresh()
+            # Known for as long as this runs, since a list can lack it for once
+            assert (await the_unit(entry)).details.frost_target == 8
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert hass.states.get(switch).state == "unavailable"
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_a_list_without_the_known_models_costs_no_request(run_in_hass) -> None:
     """A list can lack them for once, and one request for each unit would follow."""
 
