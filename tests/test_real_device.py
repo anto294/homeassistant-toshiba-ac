@@ -552,10 +552,34 @@ def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
             unit.fcu_state.ac_mode = ToshibaAcMode.HEAT
 
             # Another mode ends the frost protection too, with a target that it allows
+            for mode, frame in (
+                (ToshibaAcMode.COOL, "4212"),
+                (ToshibaAcMode.AUTO, "4112"),
+            ):
+                await unit.set_ac_mode(ToshibaAcMode.HEAT)
+                await unit.set_ac_temperature(16)
+                await unit.set_ac_merit_a(ToshibaAcMeritA.HEATING_8C)
+                await unit.set_ac_mode(mode)
+                assert fake.commands[-1]["payload"]["data"][2:6] == frame
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_the_fan_keeps_the_target_from_before_the_frost_protection(run_in_hass) -> None:
+    """It has no target of its own, so the one of any other mode can stay."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= COMMERCIAL_UNIT | {"OpeMode": "0b"}
+            entry = await add_real_entry(hass)
+            unit = await the_unit(entry)
             await unit.set_ac_temperature(16)
             await unit.set_ac_merit_a(ToshibaAcMeritA.HEATING_8C)
-            await unit.set_ac_mode(ToshibaAcMode.COOL)
-            assert fake.commands[-1]["payload"]["data"][2:6] == "4212"
+
+            await unit.set_ac_mode(ToshibaAcMode.FAN)
+
+            assert fake.commands[-1]["payload"]["data"][2:6] == "4510"
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

@@ -446,8 +446,17 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         return None if low <= target <= high else min(max(target, low), high)
 
     def _commercial_limits_in(self, mode: ToshibaAcMode) -> tuple[int, int]:
-        """Return the limits of the setpoint of a commercial unit in a mode."""
-        return self.details.target_limits.get(mode.name, COMMERCIAL_LIMITS)
+        """Return the limits of the setpoint of a commercial unit in a mode.
+
+        The widest ones of all its modes for one without a setpoint, such as the fan or
+        NONE, since a setpoint of any of them can stay there.
+        """
+        modes = {mode} if mode in TARGET_MODES else set(self._supported.ac_mode)
+        limits = [
+            self.details.target_limits.get(mode.name, COMMERCIAL_LIMITS)
+            for mode in modes & TARGET_MODES
+        ] or [COMMERCIAL_LIMITS]
+        return min(low for low, _ in limits), max(high for _, high in limits)
 
     def _commercial_frost_limits(self) -> tuple[int, int] | None:
         """Return the only setpoint of the frost protection, if it is on."""
@@ -459,8 +468,6 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Return the limits of the setpoint now, or None if the unit is not commercial."""
         if not self._is_commercial:
             return None
-        if self.ac_mode not in TARGET_MODES:
-            return self.commercial_range
         return self._commercial_frost_limits() or self._commercial_limits_in(
             self.ac_mode
         )
@@ -475,14 +482,9 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """
         if not self._is_commercial:
             return None
-        if frost := self._commercial_frost_limits():
-            return frost
-        limits = [
-            self._commercial_limits_in(mode)
-            for mode in self._supported.ac_mode
-            if mode in TARGET_MODES
-        ] or [COMMERCIAL_LIMITS]
-        return min(low for low, _ in limits), max(high for _, high in limits)
+        return self._commercial_frost_limits() or self._commercial_limits_in(
+            ToshibaAcMode.NONE
+        )
 
     async def set_ac_temperature(self, val: int | float | None) -> None:
         """Set the setpoint, rounded to a whole degree."""
