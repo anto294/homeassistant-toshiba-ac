@@ -7,9 +7,9 @@ How the Toshiba AC Link integration talks to Toshiba.
 | Platform | Entities |
 |----------|----------|
 | `climate` | Thermostat: HVAC mode, temperature, fan mode, swing, power preset |
-| `binary_sensor` | Self cleaning |
+| `binary_sensor` | Self cleaning, problem with its code, connectivity of the unit, silent night, disabled by default |
 | `select` | Outdoor unit silent mode, fireplace mode |
-| `sensor` | Indoor temperature, disabled by default on new units, outdoor temperature, energy consumption, and five diagnostic values of the heartbeat, disabled by default |
+| `sensor` | Indoor temperature, disabled by default on new units, outdoor temperature, energy consumption, filter time, and seven diagnostic values of the heartbeat, disabled by default |
 | `switch` | 8 °C mode, air purifier, ECO mode, high power mode, wireless LED |
 
 Entities are created per device and only for features the model actually
@@ -84,12 +84,18 @@ was not measured here:
 | `cduCompHz` | Compressor frequency, in Hz |
 | `cduIac` | Compressor current, of unknown unit |
 | `cduTdTemp` | Discharge temperature |
+| `cduTsTemp` | Suction temperature |
+| `cduTeTemp` | Outdoor coil temperature |
+
+The texts about faults in the app 6.13.0 name the sensors TC, TCj, TD, TS and TE, which
+confirms the temperatures. The app ignores `CMD_HEARTBEAT`, so it says nothing about the
+scale of the fan speed or the unit of the current.
 
 Measured on 5 model 2 units that were off: every heartbeat held all twelve fields,
 with no data in each of the ten besides `iTemp` and `oTemp`, and each unit sent one
 about every 15 minutes. What a running unit sends is still unmeasured.
 
-The others (`fcuTcjTemp`, `cduTsTemp`, `cduTeTemp`, `cduFanRpm`, `cduPmvPulse`) only
+The others (`fcuTcjTemp`, `cduFanRpm`, `cduPmvPulse`) only
 reach the diagnostics. The device keeps the last heartbeat until the channel is lost,
 since nothing can ask for a fresh one after a reconnection, and `on_heartbeat_callback`
 fires for every heartbeat with a value, while `on_state_changed_callback` only fires when

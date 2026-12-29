@@ -87,6 +87,12 @@
       },
       "filter_time_left": {
         "name": "Filter time left"
+      },
+      "suction_temperature": {
+        "name": "Suction temperature"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Outdoor coil temperature"
       }
     },
     "switch": {

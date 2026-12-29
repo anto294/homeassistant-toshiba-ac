@@ -79,6 +79,12 @@
       },
       "filter_time_left": {
         "name": "Resterende filtertijd"
+      },
+      "suction_temperature": {
+        "name": "Zuiggastemperatuur"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Temperatuur van de buitenwarmtewisselaar"
       }
     },
     "switch": {

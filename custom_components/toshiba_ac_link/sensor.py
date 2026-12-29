@@ -88,6 +88,20 @@ _HEARTBEAT_SENSORS: tuple[ToshibaHeartbeatSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         value_fn=lambda heartbeat: heartbeat.discharge_temperature,
     ),
+    ToshibaHeartbeatSensorDescription(
+        key="suction_temperature",
+        translation_key="suction_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda heartbeat: heartbeat.suction_temperature,
+    ),
+    ToshibaHeartbeatSensorDescription(
+        key="outdoor_coil_temperature",
+        translation_key="outdoor_coil_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda heartbeat: heartbeat.outdoor_coil_temperature,
+    ),
 )
 
 

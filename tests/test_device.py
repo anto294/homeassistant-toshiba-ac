@@ -454,6 +454,8 @@ async def test_a_heartbeat_keeps_its_diagnostic_values() -> None:
     assert heartbeat.compressor_frequency == 107
     assert heartbeat.compressor_current == 74
     assert heartbeat.discharge_temperature == 68
+    assert heartbeat.suction_temperature == -3
+    assert heartbeat.outdoor_coil_temperature == heartbeat.raw["cduTeTemp"]
     assert heartbeat.received_at >= before
     assert heartbeat.raw["fcuFanRpm"] == 80
     assert heartbeat.raw["cduTsTemp"] == -3

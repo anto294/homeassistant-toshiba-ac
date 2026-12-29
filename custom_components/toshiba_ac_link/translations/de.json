@@ -78,6 +78,12 @@
       },
       "filter_time_left": {
         "name": "Verbleibende Filterzeit"
+      },
+      "suction_temperature": {
+        "name": "Sauggastemperatur"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Temperatur des äußeren Wärmetauschers"
       }
     },
     "select": {

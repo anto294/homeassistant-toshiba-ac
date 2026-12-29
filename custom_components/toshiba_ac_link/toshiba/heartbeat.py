@@ -1,9 +1,10 @@
 """The diagnostic values of a unit's heartbeat.
 
 Besides the indoor and outdoor temperature, a CMD_HEARTBEAT carries what the indoor
-and outdoor units are doing. Toshiba documents none of it. The meaning of the fields
-below comes from vmvelev/Toshiba-AC-control pull request 21, which compared them
-with units that were running, stopped and off.
+and outdoor units are doing. Toshiba documents none of it, and its app ignores it. The
+meaning of the fields below comes from vmvelev/Toshiba-AC-control pull request 21, which
+compared them with units that were running, stopped and off. For the temperatures, the
+app's texts about faults agree: they name the sensors TC, TD, TS and TE.
 """
 
 from __future__ import annotations
@@ -58,6 +59,8 @@ class ToshibaAcHeartbeat:
     # cduIac as received: its unit is unknown
     compressor_current: int | None = None
     discharge_temperature: int | None = None
+    suction_temperature: int | None = None
+    outdoor_coil_temperature: int | None = None
     # Every decoded field, also those above before scaling, for diagnostics
     raw: Mapping[str, int] = field(default_factory=dict, hash=False)
 
@@ -74,5 +77,7 @@ class ToshibaAcHeartbeat:
             compressor_frequency=_value(data, "cduCompHz"),
             compressor_current=_value(data, "cduIac"),
             discharge_temperature=_value(data, "cduTdTemp"),
+            suction_temperature=_value(data, "cduTsTemp"),
+            outdoor_coil_temperature=_value(data, "cduTeTemp"),
             raw=dict(data),
         )

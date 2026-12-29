@@ -87,6 +87,12 @@
       },
       "filter_time_left": {
         "name": "Tempo residuo del filtro"
+      },
+      "suction_temperature": {
+        "name": "Temperatura di aspirazione"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Temperatura della batteria esterna"
       }
     },
     "switch": {

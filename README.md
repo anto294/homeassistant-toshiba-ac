@@ -99,7 +99,7 @@ Each unit becomes a device, with its model and serial number if Toshiba knows th
 | Indoor temperature | Sensor | Disabled at first on new units, because the climate entity shows the same value. To use it, select **Enable** in the settings of the entity |
 | Outdoor temperature | Sensor | Unavailable while the outdoor unit reports nothing |
 | Energy consumption | Sensor | In Wh since the start of the year. Works with the Energy dashboard |
-| Indoor fan speed, indoor coil temperature, compressor frequency, compressor current, discharge temperature | Sensor | Diagnostic, disabled at first. See [Heartbeat values](#heartbeat-values) |
+| Indoor fan speed, indoor coil, outdoor coil, discharge and suction temperature, compressor frequency, compressor current | Sensor | Diagnostic, disabled at first. See [Heartbeat values](#heartbeat-values) |
 | Self cleaning | Binary sensor | On while the unit is cleaning itself, which can start when you turn it off after at least 30 minutes in cool or dry, and ends by itself. The climate entity shows off during this time, while the Toshiba app shows on. In the app, a second off stops the cleaning early. `climate.turn_off` sends the same command, but this has not been tried on a real unit |
 | Connectivity | Binary sensor | Diagnostic. Whether the unit is connected to Toshiba through its Wi-Fi. Checked with each list of units, about every 30 minutes, and turned on sooner by anything the unit sends. A unit that is not connected keeps its last known values in the other entities, and does not get commands |
 | Filter time left | Sensor | Diagnostic. The hours until the filter needs cleaning, 0 when it is due, and unknown while nothing counts them. Only on units whose list entry has this count, which you start in the Toshiba app |
@@ -155,8 +155,10 @@ Each unit sends a heartbeat now and then, about every 15 minutes on the units of
 | Compressor frequency | Hz | 0 while the compressor is stopped |
 | Compressor current | None | The value as Toshiba sends it. Its unit is unknown |
 | Discharge temperature | °C | The refrigerant leaving the compressor |
+| Suction temperature | °C | The refrigerant going back to the compressor |
+| Outdoor coil temperature | °C | The heat exchanger of the outdoor unit |
 
-Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it. On the model 2 units in [Tested units](#tested-units), a unit that is off sends no value for any of the five, so they are unknown while it is off. What they show on a running unit has not been seen yet, and other units may not send every value. The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
+Toshiba documents none of these: their meaning comes from comparing units that were running, stopped and off. For the temperatures, the names of the sensors in the texts of the Toshiba app agree with it. A sensor shows unknown until the first heartbeat after a start or after the connection to Toshiba was lost, since an older value could show a compressor that has stopped since, and while the unit sends no value for it. On the model 2 units in [Tested units](#tested-units), a unit that is off sends no value for any of them, so they are unknown while it is off. What they show on a running unit has not been seen yet, and other units may not send every value. The diagnostics file holds the raw values of the last heartbeat, which helps to report what a unit sends.
 
 An entity ID comes from the name of the unit in the app and the name of the entity in the language of your Home Assistant, and can start with the area of the unit. For example, the same switch can be `switch.living_room_eco_mode`, `switch.clima_soggiorno_modalita_eco` or `switch.soggiorno_clima_soggiorno_modalita_eco`. Check yours under **Settings → Devices & services**, also when you copy the examples below.
 

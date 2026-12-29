@@ -187,6 +187,12 @@ HEARTBEAT_SENSORS = {
     "sensor.living_room_compressor_frequency": ("compressor_frequency", "0", "Hz"),
     "sensor.living_room_compressor_current": ("compressor_current", "unknown", None),
     "sensor.living_room_discharge_temperature": ("discharge_temperature", "68", "°C"),
+    "sensor.living_room_suction_temperature": ("suction_temperature", "-3", "°C"),
+    "sensor.living_room_outdoor_coil_temperature": (
+        "outdoor_coil_temperature",
+        "1",
+        "°C",
+    ),
 }
 
 
@@ -223,6 +229,8 @@ def test_heartbeat_sensors_start_disabled_and_show_each_heartbeat(
                 indoor_coil_temperature=41,
                 compressor_frequency=0,
                 discharge_temperature=68,
+                suction_temperature=-3,
+                outdoor_coil_temperature=1,
             )
             for call in device.on_heartbeat_callback.add.call_args_list:
                 call.args[0](device)
