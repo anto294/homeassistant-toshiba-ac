@@ -883,6 +883,26 @@ def test_a_unit_without_an_answer_does_not_hold_up_the_others(run_in_hass) -> No
     run_in_hass(scenario)
 
 
+def test_a_unit_that_is_refused_goes_last_the_next_time(run_in_hass) -> None:
+    """Its refusal ends the week for all, so it must not come first again."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = more_units(3)
+            fake.refused_units = {"ac-0"}
+            entry = await add_entry(hass)
+            assert fake.asked_units == ["ac-0"]
+
+            guard = await guard_module.async_get_guard(hass)
+            guard._data["refused"].clear()
+            guard.cached("identities", fake.consumer_id)["unit-0"]["again"] = 1
+            await entry.runtime_data._async_refresh()
+            assert fake.asked_units[1:] == ["ac-1", "ac-2", "ac-0"]
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
 def test_a_unit_with_unusable_ids_costs_only_its_extras(run_in_hass, caplog) -> None:
     """The setup used to be the place where that would have failed."""
 

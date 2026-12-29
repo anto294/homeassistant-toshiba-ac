@@ -278,6 +278,8 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             < saved.get(device.ac_unique_id, {}).get("again", 0) - now
             <= IDENTITY_S
         ]
+        # Those never asked for come first, since one refusal ends this for a week
+        due.sort(key=lambda d: saved.get(d.ac_unique_id, {}).get("again", 0))
         for device in due[:IDENTITIES_PER_LIST]:
             if not self._api.tells_identity:
                 return

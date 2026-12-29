@@ -69,6 +69,7 @@ class FakeToshiba:
         self.asked_online: list[list[str]] = []
         self.asked_units: list[str] = []
         self.failing_units: set[str] = set()
+        self.refused_units: set[str] = set()
         self.identities: dict[str, dict[str, Any]] = {}
         self.base_url = ""
 
@@ -157,6 +158,8 @@ class FakeToshiba:
         self.asked_units.append(request.query["ACId"])
         if request.query["ACId"] in self.failing_units:
             return web.Response(status=500)
+        if request.query["ACId"] in self.refused_units:
+            return web.Response(status=404)
         return self._refusal("unit") or self._answer(
             {
                 "ACId": request.query["ACId"],
