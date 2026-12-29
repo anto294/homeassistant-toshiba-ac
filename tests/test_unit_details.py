@@ -92,7 +92,7 @@ def test_the_limits_need_both_ends() -> None:
 
 
 @pytest.mark.parametrize(
-    "bad", [None, "", "zz", "ff", "FE", "123", "-1", 5, [], {"a": 1}, True]
+    "bad", [None, "", "zz", "ff", "FE", "123", "-1", 5, [], {"a": 1}, True, " "]
 )
 def test_an_unexpected_value_counts_as_missing(bad: Any) -> None:
     """These fields must never cost the unit itself."""
@@ -110,6 +110,17 @@ def test_an_unexpected_value_counts_as_missing(bad: Any) -> None:
     details = UnitDetails.from_unit(unit)
 
     assert details == UnitDetails(field_names=details.field_names)
+
+
+@pytest.mark.parametrize("filled", ["00", "01", "04", "29", "80"])
+def test_a_field_that_is_filled_up_is_no_target(filled) -> None:
+    """A unit must never be sent such a target."""
+    details = UnitDetails.from_unit(
+        dict.fromkeys((*LIMITS, "Frost_protect_temp"), filled)
+    )
+
+    assert not details.target_limits
+    assert details.frost_target is None
 
 
 def test_the_fields_of_a_commercial_unit() -> None:

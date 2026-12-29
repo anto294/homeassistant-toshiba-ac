@@ -14,6 +14,10 @@ from typing import Any
 # Hex bytes that mean "no data"
 _NO_DATA = frozenset({0xFE, 0xFF})
 
+# A field that is not used could be filled up, and no target is outside these
+_LOWEST_TARGET = 5
+_HIGHEST_TARGET = 40
+
 # The modes that have their own limits, by the start of the field names
 _LIMITED_MODES = ("Auto", "Cool", "Dry", "Heat")
 
@@ -28,6 +32,17 @@ def _byte(value: Any) -> int | None:
     except ValueError:
         return None
     return number if 0 <= number <= 0xFF and number not in _NO_DATA else None
+
+
+# ---------------------------
+#   _target
+# ---------------------------
+def _target(value: Any) -> int | None:
+    """Return a target temperature in a hex byte, or None without a likely one."""
+    number = _byte(value)
+    if number is None or not _LOWEST_TARGET <= number <= _HIGHEST_TARGET:
+        return None
+    return number
 
 
 # ---------------------------
@@ -56,8 +71,8 @@ def _limits(unit: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
     """Return the lowest and highest target of the modes that have both."""
     limits = {}
     for mode in _LIMITED_MODES:
-        low = _byte(unit.get(f"{mode}_temp_min"))
-        high = _byte(unit.get(f"{mode}_temp_max"))
+        low = _target(unit.get(f"{mode}_temp_min"))
+        high = _target(unit.get(f"{mode}_temp_max"))
         if low is not None and high is not None and low <= high:
             limits[mode.upper()] = (low, high)
     return limits
@@ -154,5 +169,5 @@ class UnitDetails:
             operation_modes=_byte(unit.get("OpeMode")),
             has_vanes=_byte(unit.get("FlapSetting")) != 0,
             target_limits=_limits(unit),
-            frost_target=_byte(unit.get("Frost_protect_temp")),
+            frost_target=_target(unit.get("Frost_protect_temp")),
         )
