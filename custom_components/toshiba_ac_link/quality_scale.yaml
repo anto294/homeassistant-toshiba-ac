@@ -68,7 +68,7 @@ rules:
   entity-device-class: done
   entity-disabled-by-default:
     status: done
-    comment: The indoor temperature sensor starts disabled on new units, because the climate entity shows the same value. A test shows that a sensor already in the registry stays enabled.
+    comment: The indoor temperature sensor starts disabled on new units, because the climate entity shows the same value, and so do the values of the heartbeat and the silent night, which few users need. A test shows that a sensor already in the registry stays enabled.
   entity-translations: done
   exception-translations:
     status: done

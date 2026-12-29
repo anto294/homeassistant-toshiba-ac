@@ -113,7 +113,7 @@ Each unit becomes a device, with its model and serial number if Toshiba knows th
 | High power mode | Switch | |
 | Wireless LED | Switch | Configuration entity, also works while the unit is off |
 
-Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole degrees. Except for the wireless LED, switches and selects are unavailable when they do not apply, such as while the unit is off or in a mode that does not allow them. So on a unit that is off, most of them are unavailable, which is normal. Which functions a unit has comes from the data that Toshiba reports for it.
+Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole degrees. Commercial units, models 5 to 7, have limits of their own for each mode, and one fixed target for frost protection. Except for the wireless LED, switches and selects are unavailable when they do not apply, such as while the unit is off or in a mode that does not allow them. So on a unit that is off, most of them are unavailable, which is normal. Which functions a unit has comes from the data that Toshiba reports for it.
 
 ### Problem codes
 
@@ -271,7 +271,10 @@ Automated tests cover the rest against a local stand-in for Toshiba, but these h
 - Model 3 units inside Home Assistant, including their energy sensor. They were tried with the client alone.
 - The air purifier and independent vanes, which the tested units do not have.
 - Toggling during self cleaning, and a unit joining or leaving the account.
-- The heartbeat sensors on a running unit, and whether the meanings that another project found for them are right.
+- The heartbeat sensors on a running unit.
+- Commercial units: light commercial, VRF and IMS, which are Toshiba's models 5 to 7. Their rules come from the code of the Toshiba app.
+- The connectivity, filter time and silent night sensors, and the model and serial number of a unit. Whether Toshiba sends these to this integration is not known, and a unit without them works as before.
+- The problem sensor during a real fault, and the self cleaning of a unit whose strong defrost is on.
 - Whether a unit really heats in the 8 °C mode when the room falls below the target. This mode was confirmed through commands and the reported state, in rooms warmer than the target, where a unit has no reason to heat.
 - How the integration handles a command that a unit never applies, a mode outside a unit's features, a value it does not know, and an answer with an unexpected shape. These could not be caused on purpose.
 
@@ -387,6 +390,7 @@ Toshiba AC Link exists thanks to the work of these people and projects:
 | [KaSroka/Toshiba-AC-control](https://github.com/KaSroka/Toshiba-AC-control) | Kamil Sroka | The original library, and the understanding of the protocol that all of these projects rest on. Apache-2.0 |
 | [vmvelev/Toshiba-AC-control](https://github.com/vmvelev/Toshiba-AC-control) (`toshiba-ac-community`) | Venelin Velev | Its fork of that library. The decoding of the state and features of a unit in [`toshiba/`](custom_components/toshiba_ac_link/toshiba/) comes from it, and `device.py` is based on it. Apache-2.0, see [`NOTICE`](custom_components/toshiba_ac_link/toshiba/NOTICE). The meaning of the heartbeat values comes from [its pull request 21](https://github.com/vmvelev/Toshiba-AC-control/pull/21) by Ivan Srdić |
 | [christoh/FroniusMonitor](https://github.com/christoh/FroniusMonitor) | christoh | Its public code shows how the current Toshiba channel works: the endpoints and message fields of Web PubSub and of commands. Only these facts were used, none of its code, which is under AGPL-3.0 |
+| [marcel2215/homebridge-toshiba-plugin](https://github.com/marcel2215/homebridge-toshiba-plugin) | marcel2215 | The request that tells which units are connected to Toshiba. Only this fact was used. Apache-2.0 |
 
 Thank you all. Thanks also to everyone who reported problems and tested units in those projects.
 

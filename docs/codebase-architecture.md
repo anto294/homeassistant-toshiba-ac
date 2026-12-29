@@ -131,6 +131,47 @@ fires for every heartbeat with a value, while `on_state_changed_callback` only f
 - The timestamps of a unit's own messages are about an hour ahead, and off by tens of
   seconds per unit. Do not use them.
 
+## The state and the merit string
+
+Read from the code of the app 6.13.0. Nothing measured on a unit contradicts it. A state
+has 28 bytes, 22 in the app 6.12.2, and a unit can send fewer. The client reads the first
+19, and sends 22. In a command, `ff` leaves a field alone.
+
+| Byte | Field | Notes |
+|------|-------|-------|
+| 0 to 7 | Status, mode, target, fan, swing, power selection, merits, air purifier | The merits share byte 6: B in the high half, A in the low one |
+| 8, 9 | Indoor and outdoor temperature | |
+| 10 | Fault code | `00` and `fe` mean none |
+| 11 to 13, 17, 18 | Timer: kind, hours and minutes, and the UTC time it was set | Not used here |
+| 14 | Self cleaning and defrost | Bits: `10` with data about the cleaning, `08` cleaning, `01` strong defrost, `02` defrost on demand |
+| 15, 16 | Wireless LED, schedule | The schedule is not used here |
+| 19 to 21 | Smart sensing, direction of the air, motion tracking | Settings, not readings. Not used here |
+| 22 | High byte of the fault code on commercial units | `00` in every code that the app knows |
+| 23 to 27 | Dust level, PM2.5, PM10 and CO2, commercial units only | Not used here |
+
+The swing byte holds one of the presets, a fixed horizontal position (`61` to `65`), or
+both vanes: `80`, plus 8 times the horizontal position, plus the vertical one, where 0 is
+none, 1 to 5 are fixed and 6 swings.
+
+The merit string has four hex digits, 16 bits, the highest first:
+
+| Bits | Home units, models 1 to 3 | Commercial units, models 5 to 7 |
+|------|---------------------------|---------------------------------|
+| 15 to 10 | Floor, horizontal vane, silent mode, air purifier, fireplace, 8 °C | Not used |
+| 9, 8 | Modes: `01` only heat, `10` all but heat, others all | Bit 8: frost protection |
+| 7 to 5 | Heat quantity, strong defrost, vanes that move apart | Air purifier, not used, energy |
+| 4 to 2 | Heat map, smart sensing, H.DA | Not used |
+| 1, 0 | Fixed vertical positions, energy | Power selection, five fan speeds |
+
+Model 1 has only the basic functions, and models 1 and 2 no energy and no fixed positions,
+whatever their bits say. Vanes that move apart also need `FixGrillSupport` in the list of
+units, unless the unit reported them.
+
+Commercial units are light commercial, VRF and IMS units. Their modes are in `OpeMode`
+(bit 0 fan, 1 cool, 2 dry, 3 heat, 5 auto), their limits in fields such as `Cool_temp_min`,
+and `FlapSetting` is `00` without vanes. Their frost protection has one target,
+`Frost_protect_temp`, sent as it is, while the home units add 16 to theirs.
+
 ## Component files
 
 | File | Role |
