@@ -193,6 +193,19 @@ def test_a_preset_also_reads_as_vanes(legacy, vertical, horizontal) -> None:
     assert state.ac_horizontal_swing_mode is horizontal
 
 
+@pytest.mark.parametrize("position", [1, 2, 3, 4, 5])
+def test_the_older_bytes_of_a_fixed_horizontal_vane(position, caplog) -> None:
+    """The app knows 61 to 65 besides the encoding with both vanes in one byte."""
+    state = ToshibaAcFcuState.from_hex_state("ff" * 4 + f"6{position}" + "ff" * 14)
+
+    fixed = ToshibaAcHorizontalSwingMode[f"FIXED_{position}"]
+    assert state.ac_horizontal_swing_mode is fixed
+    assert state.ac_vertical_swing_mode is ToshibaAcVerticalSwingMode.NONE
+    assert state.ac_swing_mode is ToshibaAcSwingMode.OFF
+    assert not state.uses_independent_swing
+    assert not caplog.records
+
+
 def self_cleaning_byte(value: int) -> str:
     """Return a state in which only the byte of the self cleaning is set."""
     return "ff" * 14 + f"{value:02x}" + "ff" * 4

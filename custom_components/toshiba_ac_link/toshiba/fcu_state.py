@@ -230,6 +230,13 @@ class ToshibaAcFcuState:
                     0x53: ToshibaAcSwingMode.FIXED_4,
                     0x54: ToshibaAcSwingMode.FIXED_5,
                     0x60: ToshibaAcSwingMode.HADA,
+                    # Fixed horizontal positions 1 to 5, which this enum cannot express,
+                    # so they read as no swing here, as in the encoding above
+                    0x61: ToshibaAcSwingMode.OFF,
+                    0x62: ToshibaAcSwingMode.OFF,
+                    0x63: ToshibaAcSwingMode.OFF,
+                    0x64: ToshibaAcSwingMode.OFF,
+                    0x65: ToshibaAcSwingMode.OFF,
                     0x00: ToshibaAcSwingMode.NONE,
                     ToshibaAcFcuState.NONE_VAL: ToshibaAcSwingMode.NONE,
                 },
@@ -289,6 +296,11 @@ class ToshibaAcFcuState:
         _LEGACY_HORIZONTAL = {
             0x42: ToshibaAcHorizontalSwingMode.SWING,
             0x43: ToshibaAcHorizontalSwingMode.SWING,
+            0x61: ToshibaAcHorizontalSwingMode.FIXED_1,
+            0x62: ToshibaAcHorizontalSwingMode.FIXED_2,
+            0x63: ToshibaAcHorizontalSwingMode.FIXED_3,
+            0x64: ToshibaAcHorizontalSwingMode.FIXED_4,
+            0x65: ToshibaAcHorizontalSwingMode.FIXED_5,
         }
 
         @staticmethod

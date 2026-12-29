@@ -7,8 +7,9 @@ Changes: their imports point at this package, pretty_enum_name moved to
 properties.py from the library's utils module, and the files are formatted with
 black. In features.py, for_ac_mode accepts a mode that is not in its tables, such as
 the NONE that an unknown mode byte decodes to. In fcu_state.py, an unknown byte is
-logged once per field and value, per run, and the defrost bits of the self cleaning byte
-are read apart from the cleaning.
+logged once per field and value, per run, the defrost bits of the self cleaning byte
+are read apart from the cleaning, and the swing bytes 61 to 65 are fixed horizontal
+positions.
 
 device.py is based on the library's device/__init__.py, with its transport
 replaced, turn_on_in_mode added, and per-axis swing commands kept when the merit string
