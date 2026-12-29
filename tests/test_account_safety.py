@@ -26,6 +26,7 @@ from custom_components.toshiba_ac_link.toshiba.errors import (
     ToshibaAuthError,
     ToshibaBlockedError,
     ToshibaConnectionError,
+    ToshibaError,
 )
 from custom_components.toshiba_ac_link.toshiba.guard import (
     BLOCK_BASE_S,
@@ -760,16 +761,17 @@ def test_what_is_known_about_the_connection_grows_old(
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
-            with patch(f"{MANAGER}.ONLINE_MAX_AGE_S", 0.4):
+            with (
+                patch(f"{MANAGER}.ONLINE_MAX_AGE_S", 0.4),
+                patch(f"{MANAGER}.MESSAGE_DELAY_S", 0),
+                patch(f"{MANAGER}.FIRST_CONNECTION_WAIT_S", 0.5),
+            ):
                 entry = await add_entry(hass)
                 assert hass.states.get(ONLINE).state == "on"
 
                 fake.statuses[name] = status
-                await entry.runtime_data._async_periodic(
-                    entry.runtime_data._api.async_get_groups
-                    if name == "mapping"
-                    else lambda: entry.runtime_data._api.async_get_online([])
-                )
+                with pytest.raises(ToshibaError):
+                    await entry.runtime_data._async_refresh()
                 await wait_until(lambda: hass.states.get(ONLINE).state == "unknown")
 
                 # A unit alone cannot renew it, since it could not tell that it left
@@ -784,7 +786,7 @@ def test_what_is_known_about_the_connection_grows_old(
 
                 # Nor can a restart that reuses the list
                 await restart(hass, entry)
-                assert hass.states.get(ONLINE).state == "unknown"
+                assert entry.runtime_data.devices[0].online is None
                 await unload(hass, entry)
 
     run_in_hass(scenario)
