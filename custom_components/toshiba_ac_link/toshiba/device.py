@@ -28,7 +28,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from ..const import DOMAIN
 from .fcu_state import ToshibaAcFcuState
-from .features import ToshibaAcFeatures
+from .features import COMMERCIAL_MODELS, ToshibaAcFeatures
 from .heartbeat import ToshibaAcHeartbeat
 from .properties import (
     ToshibaAcAirPureIon,
@@ -58,6 +58,11 @@ COMMAND_HEX_LENGTH = 44
 # with the same wire value turns 18 °C into 2 °C, and 13 °C into 29 °C
 TARGET_ENTERING_8C = 8
 TARGET_LEAVING_8C = 20
+
+# A commercial unit has one frost protection target, sent as it is, and tells the
+# limits of the others. These two are what the app uses without them.
+COMMERCIAL_LIMITS = (18, 29)
+COMMERCIAL_TARGET_LEAVING_8C = 18
 
 
 # ---------------------------
@@ -120,7 +125,10 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         self.details = details or UnitDetails()
         self.fcu_state = ToshibaAcFcuState.from_hex_state(initial_ac_state)
         self._supported = ToshibaAcFeatures.from_merit_string_and_model(
-            merit_feature, ac_model_id
+            merit_feature,
+            ac_model_id,
+            self.details.operation_modes,
+            self.details.has_vanes,
         )
         self._declares_independent_vanes = ToshibaAcFeatures.declares_independent_vanes(
             merit_feature, ac_model_id
@@ -284,14 +292,23 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         )
         if state.ac_temperature is None:
             if entering_8c:
-                state.ac_temperature = TARGET_ENTERING_8C
+                state.ac_temperature = (
+                    self.details.frost_target
+                    if self._is_commercial
+                    else TARGET_ENTERING_8C
+                )
             elif leaving_8c:
-                state.ac_temperature = self._target_before_8c or TARGET_LEAVING_8C
+                state.ac_temperature = self._target_before_8c or (
+                    COMMERCIAL_TARGET_LEAVING_8C
+                    if self._is_commercial
+                    else TARGET_LEAVING_8C
+                )
         target_before_8c = self.ac_temperature if entering_8c else None
 
         # In 8 °C mode the wire value is 16 degrees above the setpoint
         if (
-            state.ac_temperature is not None
+            not self._is_commercial
+            and state.ac_temperature is not None
             and future.ac_mode == ToshibaAcMode.HEAT
             and (entering_8c or (in_8c and not leaving_8c))
         ):
@@ -339,12 +356,28 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Return the setpoint. In 8 °C mode the wire value is 16 degrees above it."""
         value = self.fcu_state.ac_temperature
         if (
-            self.fcu_state.ac_mode == ToshibaAcMode.HEAT
+            not self._is_commercial
+            and self.fcu_state.ac_mode == ToshibaAcMode.HEAT
             and self.fcu_state.ac_merit_a == ToshibaAcMeritA.HEATING_8C
             and isinstance(value, int)
         ):
             return value - 16
         return value
+
+    @property
+    def _is_commercial(self) -> bool:
+        """Return whether this is a light commercial, VRF or IMS unit."""
+        return self.ac_model_id in COMMERCIAL_MODELS
+
+    @property
+    def commercial_limits(self) -> tuple[int, int] | None:
+        """Return the limits of the setpoint, or None if the unit is not commercial."""
+        if not self._is_commercial:
+            return None
+        frost_target = self.details.frost_target
+        if self.ac_merit_a == ToshibaAcMeritA.HEATING_8C and frost_target is not None:
+            return frost_target, frost_target
+        return self.details.target_limits.get(self.ac_mode.name, COMMERCIAL_LIMITS)
 
     async def set_ac_temperature(self, val: int | float | None) -> None:
         """Set the setpoint, rounded to a whole degree."""

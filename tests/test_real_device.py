@@ -357,6 +357,81 @@ def test_a_lost_channel_forgets_the_heartbeat(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+COMMERCIAL_UNIT = {
+    "MeritFeature": "0100",
+    "ACModelId": "5",
+    "OpeMode": "2a",
+    "FlapSetting": "00",
+    "Heat_temp_min": "10",
+    "Heat_temp_max": "1e",
+    "Frost_protect_temp": "08",
+    # On, heating to 22 °C, with no function
+    "ACStateData": "3043164131640010171bfe0b00001002000000",
+}
+
+
+def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
+    run_in_hass,
+) -> None:
+    """Models 5 to 7 describe themselves in other fields than the home units."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= COMMERCIAL_UNIT
+            entry = await add_real_entry(hass)
+            unit = await the_unit(entry)
+            attributes = hass.states.get(CLIMATE).attributes
+
+            assert set(attributes["hvac_modes"]) == {"off", "auto", "cool", "heat"}
+            assert (attributes["min_temp"], attributes["max_temp"]) == (16, 30)
+            assert attributes["temperature"] == 22
+            assert "swing_modes" not in attributes
+            assert "preset_modes" not in attributes
+
+            # Entering the frost protection sends its target as it is, and leaving it
+            # goes back to the earlier one
+            await unit.set_ac_merit_a(ToshibaAcMeritA.HEATING_8C)
+            await hass.async_block_till_done()
+            assert fake.commands[-1]["payload"]["data"][4:6] == "08"
+            attributes = hass.states.get(CLIMATE).attributes
+            assert attributes["temperature"] == 8
+            assert (attributes["min_temp"], attributes["max_temp"]) == (8, 8)
+
+            await unit.set_ac_merit_a(ToshibaAcMeritA.OFF)
+            assert fake.commands[-1]["payload"]["data"][4:6] == "16"
+
+            # A mode without limits in the list has those of the app
+            await unit.set_ac_mode(ToshibaAcMode.COOL)
+            await hass.async_block_till_done()
+            attributes = hass.states.get(CLIMATE).attributes
+            assert (attributes["min_temp"], attributes["max_temp"]) == (18, 29)
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_leaving_the_frost_protection_of_a_commercial_unit_found_in_it(
+    run_in_hass,
+) -> None:
+    """Nobody knows the earlier target, so this sends the one of the app."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= COMMERCIAL_UNIT | {
+                "ACStateData": "3043084131640410171bfe0b00001002000000"
+            }
+            entry = await add_real_entry(hass)
+            unit = await the_unit(entry)
+            assert hass.states.get(CLIMATE).attributes["temperature"] == 8
+
+            await unit.set_ac_merit_a(ToshibaAcMeritA.OFF)
+
+            assert fake.commands[-1]["payload"]["data"][4:6] == "12"
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_set_temperature_applies_the_hvac_mode_too(run_in_hass) -> None:
     """The action accepts a mode, which used to be dropped without a word."""
 

@@ -124,13 +124,17 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
 
     @property
     def supported_features(self) -> ClimateEntityFeature:
-        """Return the features, with horizontal swing once the unit reports it.
+        """Return the features, with horizontal swing once it is known.
 
-        2026 Shorai Curve units encode the two vanes independently. That is only
-        visible once the unit has reported that encoding, which can happen after
-        startup, so this cannot be decided once.
+        2026 Shorai Curve units encode the two vanes independently. Some only show it
+        by reporting that encoding, which can happen after startup, so this cannot be
+        decided once. A commercial unit can lack vanes and the power selection.
         """
         features = self._attr_supported_features
+        if not self._attr_swing_modes:
+            features &= ~ClimateEntityFeature.SWING_MODE
+        if not self.preset_modes:
+            features &= ~ClimateEntityFeature.PRESET_MODE
         if self._device.supports_independent_swing:
             features |= ClimateEntityFeature.SWING_HORIZONTAL_MODE
         return features
@@ -307,6 +311,8 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
     @property
     def min_temp(self) -> float:
         """Return the minimum temperature."""
+        if (limits := self._device.commercial_limits) is not None:
+            return limits[0]
         return HEATING_8C_MIN_TEMP if self._heating_8c_active else NORMAL_MIN_TEMP
 
     @property
@@ -316,6 +322,8 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
         In frost protection, model 3 units (such as the Shorai Edge) accept up to
         16 and model 2 units (such as the Shorai+) up to 13.
         """
+        if (limits := self._device.commercial_limits) is not None:
+            return limits[1]
         if not self._heating_8c_active:
             return NORMAL_MAX_TEMP
         return 16 if self._device.ac_model_id == "3" else 13

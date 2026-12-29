@@ -118,6 +118,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.ac_heartbeat = None
     device.supports_independent_swing = False
     device.details = UnitDetails()
+    device.commercial_limits = None
 
     supported = device.supported
     supported.ac_mode = list(ToshibaAcMode)

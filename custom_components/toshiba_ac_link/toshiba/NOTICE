@@ -6,8 +6,9 @@ the Apache License 2.0 in the LICENSE file next to this one.
 Changes: their imports point at this package, pretty_enum_name moved to
 properties.py from the library's utils module, and the files are formatted with
 black. In features.py, for_ac_mode accepts a mode that is not in its tables, such as
-the NONE that an unknown mode byte decodes to, and the merit bits for H.DA and for
-independent vanes are read. In fcu_state.py, an unknown byte is
+the NONE that an unknown mode byte decodes to, the merit bits for H.DA and for
+independent vanes are read, and commercial units (models 5 to 7) have rules of their
+own. In fcu_state.py, an unknown byte is
 logged once per field and value, per run, the defrost bits of the self cleaning byte
 are read apart from the cleaning, and the swing bytes 61 to 65 are fixed horizontal
 positions.

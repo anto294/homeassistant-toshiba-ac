@@ -301,6 +301,47 @@ def test_hada_has_a_merit_bit(merit, model, declared) -> None:
     assert (ToshibaAcSwingMode.HADA in features.ac_swing_mode) is declared
 
 
+def names(values: list) -> set[str]:
+    """Return the names of the values, without the one for no data."""
+    return {value.name for value in values if value.name != "NONE"}
+
+
+def test_a_commercial_unit_reads_its_merit_string_in_another_way() -> None:
+    """By the home units' rules, this one could only heat."""
+    features = ToshibaAcFeatures.from_merit_string_and_model("01a3", "5", 0x2B)
+
+    assert names(features.ac_mode) == {"AUTO", "COOL", "HEAT", "FAN"}
+    assert names(features.ac_fan_mode) == {
+        "AUTO",
+        "LOW",
+        "MEDIUM_LOW",
+        "MEDIUM",
+        "MEDIUM_HIGH",
+        "HIGH",
+    }
+    assert names(features.ac_swing_mode) == {"OFF", "SWING_VERTICAL"}
+    assert names(features.ac_power_selection) == {"POWER_50", "POWER_75", "POWER_100"}
+    assert names(features.ac_merit_a) == {"OFF", "HEATING_8C"}
+    assert names(features.ac_air_pure_ion) == {"OFF", "ON"}
+    assert features.ac_energy_report
+
+
+@pytest.mark.parametrize("operation_modes", [None, 0])
+def test_a_commercial_unit_can_lack_almost_everything(operation_modes) -> None:
+    """Without the field for its modes, all of them can be chosen."""
+    features = ToshibaAcFeatures.from_merit_string_and_model(
+        "0000", "6", operation_modes, has_vanes=False
+    )
+
+    assert names(features.ac_mode) == {"AUTO", "COOL", "HEAT", "DRY", "FAN"}
+    assert names(features.ac_fan_mode) == {"AUTO", "LOW", "MEDIUM", "HIGH"}
+    assert not names(features.ac_swing_mode)
+    assert not names(features.ac_power_selection)
+    assert names(features.ac_merit_a) == {"OFF"}
+    assert names(features.ac_air_pure_ion) == {"OFF"}
+    assert not features.ac_energy_report
+
+
 def test_a_short_merit_string_is_filled_up() -> None:
     """Older units can report fewer characters."""
     assert ToshibaAcFeatures.from_merit_string_and_model("2c", "2").ac_mode

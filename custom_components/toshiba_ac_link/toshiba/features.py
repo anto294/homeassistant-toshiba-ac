@@ -33,6 +33,18 @@ from .properties import pretty_enum_name
 
 logger = logging.getLogger(__name__)
 
+# Light commercial, VRF and IMS units
+COMMERCIAL_MODELS = frozenset({"5", "6", "7"})
+
+# The modes of a commercial unit, in the bits of its OpeMode
+COMMERCIAL_MODE_BITS = {
+    0x20: ToshibaAcMode.AUTO,
+    0x02: ToshibaAcMode.COOL,
+    0x04: ToshibaAcMode.DRY,
+    0x01: ToshibaAcMode.FAN,
+    0x08: ToshibaAcMode.HEAT,
+}
+
 
 class ToshibaAcFeatures:
     MERIT_BITS_STRUCT = struct.Struct("????????????????")
@@ -115,8 +127,17 @@ class ToshibaAcFeatures:
 
     @classmethod
     def from_merit_string_and_model(
-        cls, merit_feature_hexstring: str, ac_model_id: str
+        cls,
+        merit_feature_hexstring: str,
+        ac_model_id: str,
+        operation_modes: t.Optional[int] = None,
+        has_vanes: bool = True,
     ) -> ToshibaAcFeatures:
+        if ac_model_id in COMMERCIAL_MODELS:
+            return cls._of_commercial_unit(
+                merit_feature_hexstring, operation_modes, has_vanes
+            )
+
         s_ac_status = list(ToshibaAcStatus)
         s_ac_mode = [ToshibaAcMode.NONE]
         s_ac_fan_mode = list(ToshibaAcFanMode)
@@ -225,6 +246,68 @@ class ToshibaAcFeatures:
             s_ac_pure_ion,
             s_ac_self_cleaning,
             s_ac_energy_report,
+        )
+
+    @classmethod
+    def _of_commercial_unit(
+        cls,
+        merit_feature_hexstring: str,
+        operation_modes: t.Optional[int],
+        has_vanes: bool,
+    ) -> ToshibaAcFeatures:
+        """Read a commercial unit, whose merit string has other meanings.
+
+        Its modes are a field of their own. Without that field all are offered, since
+        nothing else tells which ones it lacks.
+        """
+        merit = int(f"{merit_feature_hexstring:<04.4}", base=16)
+        five_speeds = merit & 0x01
+        fan_modes = [
+            ToshibaAcFanMode.NONE,
+            ToshibaAcFanMode.AUTO,
+            ToshibaAcFanMode.LOW,
+            *([ToshibaAcFanMode.MEDIUM_LOW] if five_speeds else []),
+            ToshibaAcFanMode.MEDIUM,
+            *([ToshibaAcFanMode.MEDIUM_HIGH] if five_speeds else []),
+            ToshibaAcFanMode.HIGH,
+        ]
+        merit_a = [ToshibaAcMeritA.NONE, ToshibaAcMeritA.OFF]
+        if merit & 0x0100:
+            merit_a.append(ToshibaAcMeritA.HEATING_8C)
+        pure_ion = [ToshibaAcAirPureIon.NONE, ToshibaAcAirPureIon.OFF]
+        if merit & 0x80:
+            pure_ion.append(ToshibaAcAirPureIon.ON)
+
+        return cls(
+            list(ToshibaAcStatus),
+            [
+                ToshibaAcMode.NONE,
+                *(
+                    mode
+                    for bit, mode in COMMERCIAL_MODE_BITS.items()
+                    if not operation_modes or operation_modes & bit
+                ),
+            ],
+            fan_modes,
+            (
+                [
+                    ToshibaAcSwingMode.NONE,
+                    ToshibaAcSwingMode.OFF,
+                    ToshibaAcSwingMode.SWING_VERTICAL,
+                ]
+                if has_vanes
+                else [ToshibaAcSwingMode.NONE]
+            ),
+            (
+                list(ToshibaAcPowerSelection)
+                if merit & 0x02
+                else [ToshibaAcPowerSelection.NONE]
+            ),
+            [ToshibaAcMeritB.NONE, ToshibaAcMeritB.OFF],
+            merit_a,
+            pure_ion,
+            list(ToshibaAcSelfCleaning),
+            bool(merit & 0x20),
         )
 
     @staticmethod
