@@ -261,7 +261,7 @@ Tested by the author on Home Assistant 2026.11 and 2026.12, on two accounts:
 
 | Unit | Toshiba model data | Tried so far |
 |---|---|---|
-| RAS-B10N4KVSG-E, 5 units, firmware 5.0.00 | Model 2, features `2c00` | Reading, turning on in a mode with one command, turning off, temperature, fan while off, 8 °C mode, entering and leaving it, with targets of 8 to 13 °C, silent mode, choosing off on it while ECO or the 8 °C mode is active, leaving the 8 °C mode after another client turned it on, turning that mode on and off in the Toshiba app, which Home Assistant followed, all modes and fan speeds, vertical swing, power presets, ECO, high power, fireplace mode, wireless LED, the heartbeat sensors while the units were off, reconnection, restart. For the functions from all modes on, the commands were accepted and the entities held the new values, and nobody watched the unit itself |
+| RAS-B10N4KVSG-E, 5 units, firmware 5.0.00 | Model 2, features `2c00` | Reading, turning on in a mode with one command, turning off, temperature, fan while off, 8 °C mode, entering and leaving it, with targets of 8 to 13 °C, silent mode, choosing off on it while ECO or the 8 °C mode is active, leaving the 8 °C mode after another client turned it on, turning that mode on and off in the Toshiba app, which Home Assistant followed, all modes and fan speeds, vertical swing, power presets, ECO, high power, fireplace mode, wireless LED, the heartbeat sensors while the units were off, the connectivity and problem sensors on units that were connected and had no fault, reconnection, restart, the update from 0.3.0. For the functions from all modes on, the commands were accepted and the entities held the new values, and nobody watched the unit itself |
 | Unknown model, 2 units, firmware 5.0.00 | Model 3, features `2c03` | Reading, the energy answer, turning on in a mode with one command, turning off, and the 8 °C mode, entering and leaving it, where the unit keeps its target at 16 °C or below, and fixed vertical swing positions 1 to 5, which the list of units confirmed. With the client alone, not yet in Home Assistant |
 
 Results with other units are welcome in the [issues](https://github.com/anto294/homeassistant-toshiba-ac/issues). The diagnostics file shows the model data of each unit.
@@ -273,8 +273,9 @@ Automated tests cover the rest against a local stand-in for Toshiba, but these h
 - Toggling during self cleaning, and a unit joining or leaving the account.
 - The heartbeat sensors on a running unit.
 - Commercial units: light commercial, VRF and IMS, which are Toshiba's models 5 to 7. Their rules come from the code of the Toshiba app.
-- The connectivity, filter time and silent night sensors, and the model and serial number of a unit. Whether Toshiba sends these to this integration is not known, and a unit without them works as before.
-- The problem sensor during a real fault, and the self cleaning of a unit whose strong defrost is on.
+- The connectivity sensor when a unit loses its connection, and the problem sensor during a real fault.
+- The filter time and silent night sensors, and the model and serial number of a unit. Toshiba tells none of these for the model 2 units above, which work without them.
+- The self cleaning of a unit whose strong defrost is on.
 - Whether a unit really heats in the 8 °C mode when the room falls below the target. This mode was confirmed through commands and the reported state, in rooms warmer than the target, where a unit has no reason to heat.
 - How the integration handles a command that a unit never applies, a mode outside a unit's features, a value it does not know, and an answer with an unexpected shape. These could not be caused on purpose.
 

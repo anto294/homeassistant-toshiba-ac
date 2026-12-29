@@ -179,6 +179,13 @@ A list can lack one of these fields for once, so what an earlier one told still 
 the next start. The modes and the vanes that a later list tells wait for that start too, since
 the entities are made for them.
 
+Measured on 5 home units of model 2, the list also has `AdapterType`, `Cdu`, `CreatedDate`,
+`Description`, `Fcu`, `FirmwareCode`, `FunctionSettingsSupport`, `ModeValues` and
+`VersionInfo`. There `Fcu` and `Cdu` name no model and no serial number,
+`FunctionSettingsSupport` sets neither `FixGrillSupport` nor `FilterCleaningSupport`, and
+`FilterCleaning` and `SilentNight` are missing or empty. The diagnostics file shows the names
+of the fields that hold something, for the units of others.
+
 ## Component files
 
 | File | Role |

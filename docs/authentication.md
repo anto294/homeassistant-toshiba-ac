@@ -93,10 +93,13 @@ open, so that a refusal cannot keep it closed, and a start does not wait for it.
 endpoint that tells which units are connected was found through
 [`marcel2215/homebridge-toshiba-plugin`](https://github.com/marcel2215/homebridge-toshiba-plugin),
 and the app 6.13.0 makes the same request. The one for the model of a unit comes from
-[`KaSroka/Toshiba-AC-control`](https://github.com/KaSroka/Toshiba-AC-control). Neither was
-tried by this client on a real account when it was added, so a refusal must cost as little
-as it can. The diagnostics file shows how the last failure of each was worded, except a
-block, which has values of its own there.
+[`KaSroka/Toshiba-AC-control`](https://github.com/KaSroka/Toshiba-AC-control).
+
+Toshiba accepted both from this client on a real account with 5 units of model 2. The first
+told all of them as connected, which they were. The second answered for each, without a
+model or a serial number. Toshiba could still refuse them to another account, or later, so a
+refusal must cost as little as it can. The diagnostics file shows how the last failure of
+each was worded, except a block, which has values of its own there.
 
 ## What protects the account
 
