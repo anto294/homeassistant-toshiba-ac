@@ -8,7 +8,7 @@ unexpected value counts as missing: it must never cost the unit itself.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 # Hex bytes that mean "no data"
@@ -17,6 +17,17 @@ _NO_DATA = frozenset({0xFE, 0xFF})
 # A field that is not used could be filled up, and no target is outside these
 _LOWEST_TARGET = 5
 _HIGHEST_TARGET = 40
+
+# What a unit does not lose when a list lacks it, by the names in UnitDetails. The hours
+# of the filter are not among these, since their count really ends.
+_LASTING = (
+    "fix_grill_support",
+    "silent_night",
+    "operation_modes",
+    "has_vanes",
+    "target_limits",
+    "frost_target",
+)
 
 # The modes that have their own limits, by the start of the field names
 _LIMITED_MODES = ("Auto", "Cool", "Dry", "Heat")
@@ -179,4 +190,16 @@ class UnitDetails:
             has_vanes=_byte(unit.get("FlapSetting")) != 0,
             target_limits=_limits(unit),
             frost_target=_target(unit.get("Frost_protect_temp")),
+        )
+
+    def or_else(self, other: UnitDetails) -> UnitDetails:
+        """Return these, completed with what only the other ones tell for good."""
+        unknown = UnitDetails()
+        return replace(
+            self,
+            **{
+                name: getattr(other, name)
+                for name in _LASTING
+                if getattr(self, name) == getattr(unknown, name)
+            },
         )

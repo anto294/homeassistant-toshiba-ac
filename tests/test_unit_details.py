@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -138,3 +139,30 @@ def test_the_fields_of_a_commercial_unit() -> None:
     assert not details.has_vanes
     assert details.frost_target == 8
     assert details.fix_grill_support
+
+
+def test_a_list_that_lacks_something_for_once_takes_nothing_away() -> None:
+    """Only the count of the filter ends when it is not there."""
+    known = UnitDetails(
+        field_names=("Old",),
+        fix_grill_support=True,
+        filter_hours_left=5,
+        silent_night=False,
+        operation_modes=0x02,
+        has_vanes=False,
+        target_limits={"COOL": (20, 26)},
+        frost_target=8,
+    )
+
+    kept = UnitDetails(field_names=("New",)).or_else(known)
+    assert kept == replace(known, field_names=("New",), filter_hours_left=None)
+
+    # What a list does tell goes first, also if it was not known before
+    told = UnitDetails(
+        silent_night=True,
+        operation_modes=0x01,
+        target_limits={"HEAT": (16, 30)},
+        frost_target=9,
+    )
+    assert told.or_else(UnitDetails()) == told
+    assert told.or_else(known) == replace(told, fix_grill_support=True, has_vanes=False)

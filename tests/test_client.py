@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from typing import Any
 from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntry
@@ -158,6 +159,7 @@ def test_a_new_list_updates_the_details(run_in_hass) -> None:
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
+            fake.units[0] |= {"ACModelId": "5", "MeritFeature": "0000"}
             entry = await add_entry(hass)
             unit = await the_unit(entry)
             told = []
@@ -166,15 +168,29 @@ def test_a_new_list_updates_the_details(run_in_hass) -> None:
             await entry.runtime_data._async_refresh()
             assert not told
 
-            timer = {"CountingHour": 1, "SettingHour": 250, "IsRunning": True}
-            fake.units[0] |= {"FilterCleaning": timer, "OpeMode": "0f"}
+            fake.units[0] |= {
+                "FilterCleaning": {
+                    "CountingHour": 1,
+                    "SettingHour": 250,
+                    "IsRunning": True,
+                },
+                "OpeMode": "0a",
+                "Heat_temp_min": "10",
+                "Heat_temp_max": "1e",
+            }
             await entry.runtime_data._async_refresh()
             assert unit.details.filter_hours_left == 249
             assert told == [unit]
-            # The entities were made without it, so it waits for the next start
-            assert unit.details.operation_modes is None
+
+            def shown(name: str) -> Any:
+                return hass.states.get("climate.living_room").attributes[name]
+
+            assert (shown("min_temp"), shown("max_temp")) == (16, 30)
+            # The entity was made for these modes, so theirs wait for the next start
+            assert len(shown("hvac_modes")) == 6
             await hass.config_entries.async_reload(entry.entry_id)
-            assert (await the_unit(entry)).details.operation_modes == 0x0F
+            await hass.async_block_till_done()
+            assert set(shown("hvac_modes")) == {"off", "cool", "heat"}
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

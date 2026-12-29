@@ -380,7 +380,7 @@ async def test_independent_swing_can_be_declared(
     assert unit.supports_independent_swing is supported
 
     # A list that lacks it for once does not take the function away
-    await unit.async_update_details(UnitDetails(fix_grill_support=not adapter))
+    await unit.async_update_details(UnitDetails())
     assert unit.supports_independent_swing is supported
 
     await unit.set_ac_horizontal_swing_mode(ToshibaAcHorizontalSwingMode.FIXED_2)

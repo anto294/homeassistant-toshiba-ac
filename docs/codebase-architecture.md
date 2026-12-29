@@ -172,6 +172,10 @@ Commercial units are light commercial, VRF and IMS units. Their modes are in `Op
 and `FlapSetting` is `00` without vanes. Their frost protection has one target,
 `Frost_protect_temp`, sent as it is, while the home units add 16 to theirs.
 
+A list can lack one of these fields for once, so what an earlier one told still counts, until
+the next start. The modes and the vanes that a later list tells wait for that start too, since
+the entities are made for them.
+
 ## Component files
 
 | File | Role |
