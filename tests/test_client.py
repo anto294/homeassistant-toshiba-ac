@@ -9,6 +9,7 @@ from unittest.mock import patch
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 import pytest
 
 from custom_components.toshiba_ac_link.const import DOMAIN
@@ -243,6 +244,64 @@ def test_an_unexpected_answer_leaves_the_connection_unknown(
 
             state = hass.states.get("binary_sensor.living_room_connectivity")
             assert state.state == "unknown"
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_the_filter_and_the_silent_night_come_with_the_list(run_in_hass) -> None:
+    """The silent night can also be pushed, with or without a state."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            left = "sensor.living_room_filter_time_left"
+            night = "binary_sensor.living_room_silent_night_mode"
+            timer = {"CountingHour": 100, "SettingHour": 250, "IsRunning": True}
+            fake.units[0] |= {
+                "FunctionSettingsSupport": {"FilterCleaningSupport": True},
+                "FilterCleaning": timer,
+                "SilentNight": {"IsEnable": True, "IsOperate": False},
+            }
+            entry = await add_entry(hass)
+            registry = er.async_get(hass)
+            assert registry.async_get(night).disabled_by is not None
+            registry.async_update_entity(night, disabled_by=None)
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert hass.states.get(left).state == "150"
+            assert hass.states.get(night).state == "off"
+
+            timer["CountingHour"] = 251
+            await entry.runtime_data._async_refresh()
+            await hass.async_block_till_done()
+            assert hass.states.get(left).state == "0"
+
+            await wait_until(lambda: entry.runtime_data.connected)
+            await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "031606"})
+            await wait_until(lambda: hass.states.get(night).state == "on")
+            for bad in ("", "zz"):
+                await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": bad})
+            await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "011606"})
+            await wait_until(lambda: hass.states.get(night).state == "off")
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_a_unit_without_a_filter_timer_or_a_silent_night_has_no_sensors(
+    run_in_hass,
+) -> None:
+    """The units measured so far showed neither."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba():
+            entry = await add_entry(hass)
+            registry = er.async_get(hass)
+            for entity_id in (
+                "sensor.living_room_filter_time_left",
+                "binary_sensor.living_room_silent_night_mode",
+            ):
+                assert registry.async_get(entity_id) is None
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

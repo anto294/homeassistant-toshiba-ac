@@ -302,6 +302,8 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         if self.tells_online:
             self._start_short_task(device.async_set_online(True))
         if data.get("cmd") == "CMD_FCU_FROM_AC":
+            if isinstance(night := payload.get("silentNightStatus"), str):
+                self._start_short_task(device.handle_silent_night(night))
             if isinstance(hex_state := payload.get("data"), str):
                 self._start_short_task(self._async_update_device(device, hex_state))
         elif data.get("cmd") == "CMD_HEARTBEAT":

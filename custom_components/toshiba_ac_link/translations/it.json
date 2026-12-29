@@ -37,6 +37,9 @@
     "binary_sensor": {
       "self_cleaning": {
         "name": "Autopulizia"
+      },
+      "silent_night": {
+        "name": "Modalità silenziosa notturna"
       }
     },
     "select": {
@@ -81,6 +84,9 @@
       },
       "discharge_temperature": {
         "name": "Temperatura di mandata"
+      },
+      "filter_time_left": {
+        "name": "Tempo residuo del filtro"
       }
     },
     "switch": {

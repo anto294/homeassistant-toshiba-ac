@@ -27,6 +27,7 @@ from homeassistant.const import (
     UnitOfEnergy,
     UnitOfFrequency,
     UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.helpers.typing import StateType
 
@@ -115,6 +116,9 @@ async def async_setup_entry(
         new_entities.append(ToshibaTempSensor(device, "indoor_temperature"))
         new_entities.append(ToshibaTempSensor(device, "outdoor_temperature"))
 
+        if device.details.has_filter_timer:
+            new_entities.append(ToshibaFilterSensor(device))
+
         # Whether a unit sends these is only known once a heartbeat arrives
         new_entities.extend(
             ToshibaHeartbeatSensor(device, description)
@@ -187,6 +191,29 @@ class ToshibaEnergySensor(ToshibaAcStateEntity, SensorEntity):
         if self._ac_energy_consumption:
             return self._ac_energy_consumption.energy_wh
         return None
+
+
+# ---------------------------
+#   ToshibaFilterSensor
+# ---------------------------
+class ToshibaFilterSensor(ToshibaAcStateEntity, SensorEntity):
+    """Report how long the unit can run before its filter needs cleaning."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "filter_time_left"
+    _attr_native_unit_of_measurement = UnitOfTime.HOURS
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, device: ToshibaAcDevice) -> None:
+        """Initialize the sensor."""
+        super().__init__(device)
+        self._attr_unique_id = f"{device.ac_unique_id}_filter_time_left"
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the hours, 0 once it is due, or None while nothing counts them."""
+        return self._device.details.filter_hours_left
 
 
 # ---------------------------

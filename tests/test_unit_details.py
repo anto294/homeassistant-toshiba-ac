@@ -51,6 +51,39 @@ def test_a_model_that_is_only_filled_up_is_none(value, text) -> None:
     assert identity == UnitIdentity(indoor_model=text)
 
 
+@pytest.mark.parametrize(
+    ("timer", "left"),
+    [
+        ({"CountingHour": 100, "SettingHour": 250, "IsRunning": True}, 150),
+        ({"CountingHour": 260, "SettingHour": 250, "IsRunning": True}, 0),
+        ({"CountingHour": 100, "SettingHour": 250, "IsRunning": False}, None),
+        ({"CountingHour": None, "SettingHour": 250, "IsRunning": True}, None),
+        ({"CountingHour": True, "SettingHour": 250, "IsRunning": True}, None),
+        ({}, None),
+        (None, None),
+    ],
+)
+def test_the_hours_of_the_filter(timer, left) -> None:
+    """They only mean something while the unit counts them."""
+    assert UnitDetails.from_unit({"FilterCleaning": timer}).filter_hours_left == left
+
+
+@pytest.mark.parametrize(
+    ("schedule", "on"),
+    [
+        ({"IsEnable": True, "IsOperate": True}, True),
+        ({"IsEnable": True, "IsOperate": False}, False),
+        ({"IsEnable": False, "IsOperate": True}, False),
+        ({"IsEnable": True}, None),
+        ({"IsEnable": 1, "IsOperate": 1}, None),
+        (None, None),
+    ],
+)
+def test_the_silent_night(schedule, on) -> None:
+    """It is on when its schedule is set and running."""
+    assert UnitDetails.from_unit({"SilentNight": schedule}).silent_night is on
+
+
 def test_the_limits_need_both_ends() -> None:
     """One end, or two in the wrong order, says nothing."""
     details = UnitDetails.from_unit(LIMITS)

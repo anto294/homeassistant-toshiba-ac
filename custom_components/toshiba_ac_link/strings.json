@@ -37,6 +37,9 @@
     "binary_sensor": {
       "self_cleaning": {
         "name": "Self cleaning"
+      },
+      "silent_night": {
+        "name": "Silent night mode"
       }
     },
     "select": {
@@ -81,6 +84,9 @@
       },
       "discharge_temperature": {
         "name": "Discharge temperature"
+      },
+      "filter_time_left": {
+        "name": "Filter time left"
       }
     },
     "switch": {

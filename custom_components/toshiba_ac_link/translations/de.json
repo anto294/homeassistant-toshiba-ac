@@ -75,6 +75,9 @@
       },
       "discharge_temperature": {
         "name": "Druckgastemperatur"
+      },
+      "filter_time_left": {
+        "name": "Verbleibende Filterzeit"
       }
     },
     "select": {
@@ -98,6 +101,9 @@
     "binary_sensor": {
       "self_cleaning": {
         "name": "Selbstreinigung"
+      },
+      "silent_night": {
+        "name": "Leiser Nachtbetrieb"
       }
     }
   },

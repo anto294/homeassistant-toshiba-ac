@@ -3,6 +3,9 @@
         "binary_sensor": {
             "self_cleaning": {
                 "default": "mdi:broom"
+            },
+            "silent_night": {
+                "default": "mdi:weather-night"
             }
         },
         "select": {
@@ -22,6 +25,9 @@
             },
             "compressor_frequency": {
                 "default": "mdi:sine-wave"
+            },
+            "filter_time_left": {
+                "default": "mdi:air-filter"
             },
             "indoor_fan_speed": {
                 "default": "mdi:fan"

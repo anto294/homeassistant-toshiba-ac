@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 import inspect
 import logging
@@ -173,6 +174,20 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         if details != self.details:
             self.details = details
             await self.state_changed()
+
+    async def handle_silent_night(self, status: str) -> None:
+        """Read the silent night from a push, which starts with a byte of flags.
+
+        Bit 0 says that the schedule is set, and bit 1 that it is on now. The hours of
+        the schedule follow.
+        """
+        try:
+            flags = bytes.fromhex(status)[0]
+        except (IndexError, ValueError):
+            return
+        await self.async_update_details(
+            replace(self.details, silent_night=flags & 0x03 == 0x03)
+        )
 
     async def async_set_online(self, online: bool | None) -> None:
         """Take whether the unit is connected to Toshiba."""

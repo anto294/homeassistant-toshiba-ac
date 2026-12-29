@@ -49,6 +49,8 @@ async def async_setup_entry(
             _LOGGER.debug("AC device %s does not support self cleaning", device.name)
         if device.reports_faults:
             new_entities.append(ToshibaAcProblemEntity(device))
+        if device.details.silent_night is not None:
+            new_entities.append(ToshibaAcSilentNightEntity(device))
         if device_manager.tells_online:
             new_entities.append(ToshibaAcConnectionEntity(device))
 
@@ -103,6 +105,29 @@ class ToshibaAcProblemEntity(ToshibaAcStateEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> Mapping[str, Any]:
         """Return the code of the fault, which the README explains."""
         return {"error_code": self._device.fault_code}
+
+
+# ---------------------------
+#   ToshibaAcSilentNightEntity
+# ---------------------------
+class ToshibaAcSilentNightEntity(ToshibaAcStateEntity, BinarySensorEntity):
+    """Report whether the schedule that keeps the outdoor unit quiet is on now."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "silent_night"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Only of use to those who set the schedule on the remote
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, device: ToshibaAcDevice) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(device)
+        self._attr_unique_id = f"{device.ac_unique_id}_silent_night"
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True while the schedule is on."""
+        return self._device.details.silent_night
 
 
 # ---------------------------

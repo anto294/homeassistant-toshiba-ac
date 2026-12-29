@@ -64,6 +64,32 @@ def _limits(unit: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
 
 
 # ---------------------------
+#   _filter_hours_left
+# ---------------------------
+def _filter_hours_left(unit: Mapping[str, Any]) -> int | None:
+    """Return the hours until the filter needs cleaning, or None if nothing counts them."""
+    timer = _object(unit, "FilterCleaning")
+    setting, counted = timer.get("SettingHour"), timer.get("CountingHour")
+    if timer.get("IsRunning") is not True:
+        return None
+    if type(setting) is not int or type(counted) is not int:
+        return None
+    return max(0, setting - counted)
+
+
+# ---------------------------
+#   _silent_night
+# ---------------------------
+def _silent_night(unit: Mapping[str, Any]) -> bool | None:
+    """Return whether the silent night is on now, or None if the unit does not tell."""
+    schedule = _object(unit, "SilentNight")
+    enabled, operating = schedule.get("IsEnable"), schedule.get("IsOperate")
+    if not isinstance(enabled, bool) or not isinstance(operating, bool):
+        return None
+    return enabled and operating
+
+
+# ---------------------------
 #   UnitIdentity
 # ---------------------------
 @dataclass(frozen=True)
@@ -100,6 +126,10 @@ class UnitDetails:
     identity: UnitIdentity = UnitIdentity()
     # Whether the Wi-Fi adapter accepts commands for both vanes in one byte
     fix_grill_support: bool = False
+    # Whether hours of the filter are counted, and what is left while they are
+    has_filter_timer: bool = False
+    filter_hours_left: int | None = None
+    silent_night: bool | None = None
     # Only commercial units have these
     operation_modes: int | None = None
     has_vanes: bool = True
@@ -118,6 +148,9 @@ class UnitDetails:
             ),
             identity=UnitIdentity.from_unit(unit),
             fix_grill_support=support.get("FixGrillSupport") is True,
+            has_filter_timer=support.get("FilterCleaningSupport") is True,
+            filter_hours_left=_filter_hours_left(unit),
+            silent_night=_silent_night(unit),
             operation_modes=_byte(unit.get("OpeMode")),
             has_vanes=_byte(unit.get("FlapSetting")) != 0,
             target_limits=_limits(unit),

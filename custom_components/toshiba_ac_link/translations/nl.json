@@ -76,6 +76,9 @@
       },
       "discharge_temperature": {
         "name": "Persgastemperatuur"
+      },
+      "filter_time_left": {
+        "name": "Resterende filtertijd"
       }
     },
     "switch": {
@@ -98,6 +101,9 @@
     "binary_sensor": {
       "self_cleaning": {
         "name": "Zelfreiniging"
+      },
+      "silent_night": {
+        "name": "Stille nachtmodus"
       }
     }
   },
