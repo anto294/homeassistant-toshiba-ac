@@ -34,6 +34,7 @@ COMMAND_PATH = "/api/IoTHub/SendCommand"
 ENERGY_PATH = "/api/AC/GetGroupACEnergyConsumption"
 ONLINE_PATH = "/api/AC/GetAllDeviceState"
 UNIT_PATH = "/api/AC/GetCurrentACState"
+EXTRA_PATHS = (ONLINE_PATH, UNIT_PATH)
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
 # Shorter for an extra, since a command may be waiting behind it
@@ -356,7 +357,11 @@ class ToshibaApi:
             blocked, asked = _rate_limit_wait(status, text, retry_after)
             wait = self._guard.record_block(asked) if blocked else 0
             # Toshiba's own failures, from 500, can pass
-            if extra and (blocked or 400 <= status < 500):
+            if extra and blocked:
+                # The other extra could lead to the next block
+                for extra_path in EXTRA_PATHS:
+                    self._guard.refuse(account, extra_path)
+            elif extra and 400 <= status < 500:
                 self._guard.refuse(account, path)
             elif status == 401 and not blocked:
                 self._guard.reject_token(self._login.access_token)

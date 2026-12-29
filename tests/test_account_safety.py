@@ -567,7 +567,9 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
                     await restart(hass, entry)
                     assert entry.state is ConfigEntryState.LOADED
                     await entry.runtime_data._async_refresh()
+                    # Nor does the other extra get to try
                     assert fake.requests["online"] == 1
+                    assert fake.requests["unit"] == 0
                     assert guard_module.REFUSED_S > BLOCK_BASE_S
                     guard = await guard_module.async_get_guard(hass)
                     assert guard._data["block_count"] == 0
