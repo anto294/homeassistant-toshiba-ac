@@ -579,9 +579,13 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
                     assert fake.requests["online"] == 1
                     assert guard_module.REFUSED_S > BLOCK_BASE_S
                     guard = await guard_module.async_get_guard(hass)
-                    # The other extra could have led to the next block
-                    for path in api_module.EXTRA_PATHS:
-                        assert guard.is_refused(fake.consumer_id, path)
+                    # The other extra could have led to the next block, and so could
+                    # another account, since a block counts for the address
+                    for account in (fake.consumer_id, "another-account"):
+                        for path in api_module.EXTRA_PATHS:
+                            assert guard.is_refused(account, path)
+                        shown = guard.diagnostics(account)["refused_extras"]
+                        assert set(shown) == set(api_module.EXTRA_PATHS)
                     assert guard._data["block_count"] == 0
                     await unload(hass, entry)
 

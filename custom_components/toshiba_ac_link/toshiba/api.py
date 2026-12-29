@@ -22,7 +22,7 @@ from .errors import (
     ToshibaCommandError,
     ToshibaConnectionError,
 )
-from .guard import ToshibaGuard
+from .guard import ALL_ACCOUNTS, ToshibaGuard
 from .unit_details import UnitDetails, UnitIdentity
 
 _LOGGER = logging.getLogger(__name__)
@@ -398,9 +398,9 @@ class ToshibaApi:
             blocked, asked = _rate_limit_wait(status, text, retry_after)
             wait = self._guard.record_block(asked) if blocked else 0
             if extra and blocked:
-                # The other extra could lead to the next block
+                # The other extra, or another account, could lead to the next block
                 for extra_path in EXTRA_PATHS:
-                    self._guard.refuse(account, extra_path)
+                    self._guard.refuse(ALL_ACCOUNTS, extra_path)
             elif extra and _is_refused(status, text):
                 self._guard.refuse(account, path)
             elif status == 401 and not blocked:

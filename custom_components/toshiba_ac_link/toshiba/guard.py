@@ -42,6 +42,8 @@ MAX_REJECTED_TOKENS = 20
 REFUSED_S = 7 * 24 * 3600
 FAILING_S = 24 * 3600
 MAX_EXTRA_FAILURES = 3
+# Refused in place of one account, after a block, which can count for the whole address
+ALL_ACCOUNTS = "*"
 
 REMEMBER_DELAY_S = 10
 SAVE_SOON_S = 1
@@ -201,9 +203,12 @@ class ToshibaGuard:
 
     def is_refused(self, account: str, path: str) -> bool:
         """Return whether this extra must not be asked for this account now."""
-        until: float = self._data.get("refused", {}).get(account, {}).get(path, 0)
+        refused = self._data.get("refused", {})
         # The limit guards against a clock that was wrong when this was saved
-        return 0 < until - time.time() <= REFUSED_S
+        return any(
+            0 < refused.get(key, {}).get(path, 0) - time.time() <= REFUSED_S
+            for key in (account, ALL_ACCOUNTS)
+        )
 
     def refuse(self, account: str, path: str, wait_s: float = REFUSED_S) -> None:
         """Stop asking for an extra for a while, not even after a restart."""
@@ -267,6 +272,7 @@ class ToshibaGuard:
     def diagnostics(self, account: str) -> dict[str, Any]:
         """Return the counters, which hold no secret."""
         now = time.time()
+        refused = self._data.get("refused", {})
         return {
             "blocked_for_s": max(0, round(self._data.get("blocked_until", 0) - now)),
             "block_count": self._data.get("block_count", 0),
@@ -274,7 +280,10 @@ class ToshibaGuard:
             "hourly_budget": HOURLY_REQUEST_BUDGET,
             "refused_extras": [
                 path
-                for path in self._data.get("refused", {}).get(account, {})
+                for path in {
+                    **refused.get(ALL_ACCOUNTS, {}),
+                    **refused.get(account, {}),
+                }
                 if self.is_refused(account, path)
             ],
             "extra_failures": dict(
