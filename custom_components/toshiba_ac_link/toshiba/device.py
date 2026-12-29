@@ -45,6 +45,7 @@ from .properties import (
     ToshibaAcVerticalSwingMode,
     ToshibaAcWirelessLed,
 )
+from .unit_details import UnitDetails
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,6 +105,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         ac_model_id: str,
         send_command: Callable[[str, str], Awaitable[None]],
         is_connected: Callable[[], bool],
+        details: UnitDetails | None = None,
     ) -> None:
         """Decode the first state, and what the unit supports."""
         self.name = name
@@ -115,6 +117,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         self.ac_model_id = ac_model_id
         self._send_command = send_command
         self._is_connected = is_connected
+        self.details = details or UnitDetails()
         self.fcu_state = ToshibaAcFcuState.from_hex_state(initial_ac_state)
         self._supported = ToshibaAcFeatures.from_merit_string_and_model(
             merit_feature, ac_model_id
@@ -146,6 +149,12 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         if self.ac_merit_a != ToshibaAcMeritA.HEATING_8C:
             self._target_before_8c = None
         if changed:
+            await self.state_changed()
+
+    async def async_update_details(self, details: UnitDetails) -> None:
+        """Take what a new list of units says besides the state."""
+        if details != self.details:
+            self.details = details
             await self.state_changed()
 
     async def state_changed(self) -> None:

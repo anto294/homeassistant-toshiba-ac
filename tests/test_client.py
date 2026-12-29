@@ -127,6 +127,49 @@ def test_a_heartbeat_reaches_the_diagnostics(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+def test_the_diagnostics_name_the_fields_that_toshiba_sends(run_in_hass) -> None:
+    """Only then is it known what the units of other accounts could offer."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= {"OpeMode": "2f", "Description": "", "FlapSetting": None}
+            entry = await add_entry(hass)
+
+            result = await async_get_config_entry_diagnostics(hass, entry)
+
+            details = result["devices"][0]["details"]
+            assert "OpeMode" in details["field_names"]
+            assert not {"Description", "FlapSetting"} & set(details["field_names"])
+            assert details["operation_modes"] == 0x2F
+            assert "Living room" not in str(result)
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_a_new_list_updates_the_details(run_in_hass) -> None:
+    """They come with the state, in the same request."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            unit = await the_unit(entry)
+            assert unit.details.operation_modes is None
+            told = []
+            unit.on_state_changed_callback.add(told.append)
+
+            await entry.runtime_data._async_refresh()
+            assert not told
+
+            fake.units[0] |= {"OpeMode": "0f"}
+            await entry.runtime_data._async_refresh()
+            assert unit.details.operation_modes == 0x0F
+            assert told == [unit]
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_bad_frames_do_not_end_the_channel(run_in_hass) -> None:
     """What the cloud sends must never take the connection down."""
 

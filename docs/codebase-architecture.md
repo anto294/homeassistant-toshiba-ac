@@ -147,6 +147,7 @@ fires for every heartbeat with a value, while `on_state_changed_callback` only f
 | `toshiba/manager.py` | The account: units, channel, periodic requests |
 | `toshiba/device.py` | One unit, the interface that entities use |
 | `toshiba/heartbeat.py` | The diagnostic values of a heartbeat |
+| `toshiba/unit_details.py` | The optional fields of a unit in the list of units |
 | `toshiba/fcu_state.py`, `features.py`, `properties.py` | Decoding of the state and the features, from `toshiba-ac-community` under Apache-2.0 (see `toshiba/NOTICE`) |
 
 See [`authentication.md`](authentication.md) for the requests and for what protects the

@@ -190,6 +190,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             unit.ac_model_id,
             self._async_send_command,
             lambda: self._realtime.connected,
+            unit.details,
         )
 
     def _remember_state(self, device: ToshibaAcDevice) -> None:
@@ -335,6 +336,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         for unit in units:
             if device := self._devices.get(unit.ac_unique_id):
                 await self._async_update_device(device, unit.state)
+                await device.async_update_details(unit.details)
         removed = self._units_gone_twice(units, skipped)
         if removed or any(self._is_new_and_readable(unit) for unit in units):
             self._on_units_changed(removed)

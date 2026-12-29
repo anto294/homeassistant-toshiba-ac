@@ -1,0 +1,88 @@
+"""What the list of units tells about a unit besides its state.
+
+The Toshiba app 6.13.0 reads these fields. Toshiba documents none of them, and may not
+send them for every unit, so each one can be missing or hold anything. One with an
+unexpected value counts as missing: it must never cost the unit itself.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+# Hex bytes that mean "no data"
+_NO_DATA = frozenset({0xFE, 0xFF})
+
+# The modes that have their own limits, by the start of the field names
+_LIMITED_MODES = ("Auto", "Cool", "Dry", "Heat")
+
+
+# ---------------------------
+#   _byte
+# ---------------------------
+def _byte(value: Any) -> int | None:
+    """Return the number in a hex byte, or None without one."""
+    try:
+        number = int(value, 16) if isinstance(value, str) else -1
+    except ValueError:
+        return None
+    return number if 0 <= number <= 0xFF and number not in _NO_DATA else None
+
+
+# ---------------------------
+#   _object
+# ---------------------------
+def _object(unit: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    """Return an object inside a unit, or an empty one."""
+    value = unit.get(key)
+    return value if isinstance(value, Mapping) else {}
+
+
+# ---------------------------
+#   _limits
+# ---------------------------
+def _limits(unit: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
+    """Return the lowest and highest target of the modes that have both."""
+    limits = {}
+    for mode in _LIMITED_MODES:
+        low = _byte(unit.get(f"{mode}_temp_min"))
+        high = _byte(unit.get(f"{mode}_temp_max"))
+        if low is not None and high is not None and low <= high:
+            limits[mode.upper()] = (low, high)
+    return limits
+
+
+# ---------------------------
+#   UnitDetails
+# ---------------------------
+@dataclass(frozen=True)
+class UnitDetails:
+    """The optional fields of one unit in the list. None means that it is not known."""
+
+    # The fields that held something, by Toshiba's names, to learn what is sent
+    field_names: tuple[str, ...] = ()
+    # Whether the Wi-Fi adapter accepts commands for both vanes in one byte
+    fix_grill_support: bool = False
+    # Only commercial units have these
+    operation_modes: int | None = None
+    has_vanes: bool = True
+    target_limits: Mapping[str, tuple[int, int]] = field(
+        default_factory=dict, hash=False
+    )
+    frost_target: int | None = None
+
+    @classmethod
+    def from_unit(cls, unit: Mapping[str, Any]) -> UnitDetails:
+        """Read a unit as the list of units describes it."""
+        support = _object(unit, "FunctionSettingsSupport")
+        return cls(
+            field_names=tuple(
+                sorted(key for key, value in unit.items() if value not in (None, ""))
+            ),
+            fix_grill_support=support.get("FixGrillSupport") is True,
+            operation_modes=_byte(unit.get("OpeMode")),
+            has_vanes=_byte(unit.get("FlapSetting")) != 0,
+            target_limits=_limits(unit),
+            frost_target=_byte(unit.get("Frost_protect_temp")),
+        )

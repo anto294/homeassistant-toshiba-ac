@@ -29,6 +29,7 @@ from homeassistant.helpers import (
 import pytest
 
 from custom_components.toshiba_ac_link.toshiba.api import LoginResult
+from custom_components.toshiba_ac_link.toshiba.unit_details import UnitDetails
 from custom_components.toshiba_ac_link.toshiba.properties import (
     ToshibaAcAirPureIon,
     ToshibaAcFanMode,
@@ -116,6 +117,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.ac_energy_consumption = None
     device.ac_heartbeat = None
     device.supports_independent_swing = False
+    device.details = UnitDetails()
 
     supported = device.supported
     supported.ac_mode = list(ToshibaAcMode)

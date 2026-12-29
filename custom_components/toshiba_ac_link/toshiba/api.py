@@ -22,6 +22,7 @@ from .errors import (
     ToshibaConnectionError,
 )
 from .guard import ToshibaGuard
+from .unit_details import UnitDetails
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,6 +75,7 @@ class UnitInfo:
     firmware_version: str
     merit_feature: str
     ac_model_id: str
+    details: UnitDetails
 
 
 # ---------------------------
@@ -124,6 +126,7 @@ def parse_units(groups: list[dict[str, Any]]) -> tuple[list[UnitInfo], int]:
                         unit["FirmwareVersion"],
                         unit["MeritFeature"],
                         unit["ACModelId"],
+                        UnitDetails.from_unit(unit),
                     )
                 )
             except (KeyError, TypeError):

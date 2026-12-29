@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -56,6 +57,7 @@ async def async_get_config_entry_diagnostics(
                 "firmware_version": device.firmware_version,
                 "merit_feature": device.merit_feature,
                 "ac_model_id": device.ac_model_id,
+                "details": asdict(device.details),
                 "ac_status": device.ac_status.name if device.ac_status else None,
                 "ac_mode": device.ac_mode.name if device.ac_mode else None,
                 "ac_temperature": device.ac_temperature,
