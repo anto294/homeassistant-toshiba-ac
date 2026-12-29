@@ -405,8 +405,6 @@ class ToshibaApi:
                 self._guard.refuse(account, path)
             elif status == 401 and not blocked:
                 self._guard.reject_token(self._login.access_token)
-            if blocked or _is_refused(status, text):
-                await self._guard.async_save_now()
             await asyncio.sleep(REQUEST_SPACING_S)
 
         if blocked:

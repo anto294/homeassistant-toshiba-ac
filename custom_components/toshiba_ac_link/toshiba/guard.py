@@ -46,7 +46,6 @@ MAX_EXTRA_FAILURES = 3
 ALL_ACCOUNTS = "*"
 
 REMEMBER_DELAY_S = 10
-SAVE_SOON_S = 1
 
 _RANDOM = secrets.SystemRandom()
 
@@ -78,6 +77,7 @@ class ToshibaGuard:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the storage, which async_load reads."""
+        self._hass = hass
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, STORAGE_KEY, private=True
         )
@@ -91,9 +91,12 @@ class ToshibaGuard:
         """Write now. A delayed save would lose what a crash needs to remember."""
         await self._store.async_save(self._data)
 
-    def _save_soon(self) -> None:
-        """Write shortly, for what must not be lost if the task is cancelled first."""
-        self._store.async_delay_save(lambda: self._data, SAVE_SOON_S)
+    def _save_at_once(self) -> None:
+        """Write in a task of its own, which holds also if the caller is cancelled.
+
+        A delayed save would not do, since each later one would move it further away.
+        """
+        self._hass.async_create_task(self._async_save(), "toshiba_ac_link limits")
 
     # Requests and blocks
 
@@ -132,7 +135,7 @@ class ToshibaGuard:
             wait = max(wait, min(retry_after, BLOCK_MAX_S))
         self._data["block_count"] = count
         self._data["blocked_until"] = time.time() + wait
-        self._save_soon()
+        self._save_at_once()
         return wait
 
     async def async_record_block(self, retry_after: float | None = None) -> float:
@@ -190,7 +193,7 @@ class ToshibaGuard:
         if (digest := _digest(token)) not in rejected:
             rejected.append(digest)
             del rejected[:-MAX_REJECTED_TOKENS]
-            self._save_soon()
+            self._save_at_once()
 
     async def async_accept_token(self, token: str) -> None:
         """Clear a rejection, in case a new login returns the same token."""
@@ -214,18 +217,18 @@ class ToshibaGuard:
         """Stop asking for an extra for a while, not even after a restart."""
         refused = self._data.setdefault("refused", {}).setdefault(account, {})
         refused[path] = time.time() + wait_s
-        self._save_soon()
+        self._save_at_once()
 
     def record_extra(self, account: str, path: str, failure: str | None) -> None:
         """Count the failures of an extra in a row, so that it cannot fail forever."""
         failures = self._data.setdefault("extra_failures", {}).setdefault(account, {})
         if failure is None:
             if failures.pop(path, None):
-                self._save_soon()
+                self._save_at_once()
             return
         count = failures.get(path, {}).get("count", 0) + 1
         failures[path] = {"count": count, "last": failure}
-        self._save_soon()
+        self._save_at_once()
         if count >= MAX_EXTRA_FAILURES and not self.is_refused(account, path):
             self.refuse(account, path, FAILING_S)
 
