@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -245,6 +246,34 @@ def _parse_body(path: str, text: str) -> dict[str, Any]:
 
 
 # ---------------------------
+#   _parse_online
+# ---------------------------
+def _parse_online(answer: Any) -> dict[str, bool]:
+    """Return which units are connected, as far as an answer tells."""
+    online = {
+        unit["DeviceId"]: unit["ConnectionState"].lower() == "connected"
+        for unit in (answer if isinstance(answer, list) else [])
+        if isinstance(unit, dict)
+        and isinstance(unit.get("DeviceId"), str)
+        and isinstance(unit.get("ConnectionState"), str)
+    }
+    if not online:
+        raise ToshibaConnectionError(f"{ONLINE_PATH}: unexpected answer")
+    return online
+
+
+# ---------------------------
+#   _parse_identity
+# ---------------------------
+def _parse_identity(answer: Any) -> UnitIdentity:
+    """Return the models and serial numbers, if an answer tells any.
+
+    It also holds where the unit is, which nothing here keeps.
+    """
+    return UnitIdentity.from_unit(answer if isinstance(answer, dict) else {})
+
+
+# ---------------------------
 #   async_login
 # ---------------------------
 async def async_login(
@@ -349,10 +378,7 @@ class ToshibaApi:
     ) -> Any:
         """Make one request, and return the result object of its answer.
 
-        An extra is something that nothing depends on. Toshiba could refuse it to this
-        client alone, which would say nothing about the token, so a refusal ends the
-        requests for it and leaves the token. Only ask for one right after a request
-        that Toshiba accepted, so that a token which stopped working is found there.
+        _async_extra tells what an extra is.
         """
         account = self._login.consumer_id
         async with self._spacing:
@@ -396,6 +422,25 @@ class ToshibaApi:
         await self._guard.async_record_success()
         return body.get("ResObj")
 
+    async def _async_extra[T](
+        self, method: str, path: str, parse: Callable[[Any], T], **kwargs: Any
+    ) -> T:
+        """Ask for something that nothing depends on, and return what its answer tells.
+
+        Toshiba could refuse it to this client alone, which would say nothing about the
+        token, so a refusal ends the requests for it and leaves the token. Only ask for
+        one right after a request that Toshiba accepted, so that a token which stopped
+        working is found there.
+        """
+        account = self._login.consumer_id
+        try:
+            told = parse(await self._async_request(method, path, extra=True, **kwargs))
+        except ToshibaConnectionError as ex:
+            self._guard.record_extra(account, path, str(ex))
+            raise
+        self._guard.record_extra(account, path, None)
+        return told
+
     async def async_get_groups(self) -> list[dict[str, Any]]:
         """Return the groups of units, with the current state of each unit."""
         groups = await self._async_request(
@@ -406,44 +451,29 @@ class ToshibaApi:
         return groups
 
     @property
+    def tells_online(self) -> bool:
+        """Return whether Toshiba may tell which units are connected."""
+        return not self._guard.is_refused(self._login.consumer_id, ONLINE_PATH)
+
+    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool]:
+        """Return which units are connected to Toshiba, as far as it tells."""
+        return await self._async_extra(
+            "POST", ONLINE_PATH, _parse_online, json=unit_ids
+        )
+
+    @property
     def tells_identity(self) -> bool:
         """Return whether Toshiba may tell the model of a unit."""
         return not self._guard.is_refused(self._login.consumer_id, UNIT_PATH)
 
-    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool]:
-        """Return which units are connected to Toshiba, as far as it tells.
-
-        Nothing after a refusal, while a failure that can pass is raised.
-        """
-        if not unit_ids or self._guard.is_refused(self._login.consumer_id, ONLINE_PATH):
-            return {}
-        try:
-            answer = await self._async_request(
-                "POST", ONLINE_PATH, extra=True, json=unit_ids
-            )
-        except ToshibaConnectionError as ex:
-            if not self._guard.is_refused(self._login.consumer_id, ONLINE_PATH):
-                raise
-            _LOGGER.debug("Toshiba does not tell which units are online: %s", ex)
-            return {}
-        return {
-            unit["DeviceId"]: unit["ConnectionState"].lower() == "connected"
-            for unit in (answer if isinstance(answer, list) else [])
-            if isinstance(unit, dict)
-            and isinstance(unit.get("DeviceId"), str)
-            and isinstance(unit.get("ConnectionState"), str)
-        }
-
     async def async_get_identity(self, ac_id: str) -> UnitIdentity:
         """Return the models and serial numbers of a unit."""
-        answer = await self._async_request(
+        return await self._async_extra(
             "GET",
             UNIT_PATH,
-            extra=True,
+            _parse_identity,
             params={"ACId": ac_id, "consumerId": self._login.consumer_id},
         )
-        # The answer also holds where the unit is, which nothing here keeps
-        return UnitIdentity.from_unit(answer if isinstance(answer, dict) else {})
 
     async def async_get_channel_url(self) -> str:
         """Return a new address for the realtime socket, good for one connection."""

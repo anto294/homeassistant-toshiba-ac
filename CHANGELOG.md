@@ -28,7 +28,7 @@ be tried on a real unit, and the README lists them under "Tested units".
 - Two more heartbeat sensors, for the suction and the outdoor coil temperature. Like the
   others, they start disabled.
 - The diagnostics file shows which fields Toshiba sends for a unit, how many days the
-  login has left, and which extra requests Toshiba refused.
+  login has left, and which extra requests Toshiba refused or failed to answer.
 
 ### Fixed
 

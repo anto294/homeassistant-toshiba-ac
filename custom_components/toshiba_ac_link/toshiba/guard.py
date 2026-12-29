@@ -37,8 +37,11 @@ FAILED_LOGIN_WINDOW_S = 3600
 
 MAX_REJECTED_TOKENS = 20
 
-# An extra that Toshiba refused is not asked for again before this
+# An extra that Toshiba refused is not asked for again before this. One that failed, which
+# can pass, waits less, and only after some failures in a row.
 REFUSED_S = 7 * 24 * 3600
+FAILING_S = 24 * 3600
+MAX_EXTRA_FAILURES = 3
 
 REMEMBER_DELAY_S = 10
 SAVE_SOON_S = 1
@@ -197,15 +200,29 @@ class ToshibaGuard:
     # Extras, which nothing depends on
 
     def is_refused(self, account: str, path: str) -> bool:
-        """Return whether Toshiba refused this extra to this account lately."""
-        since = self._data.get("refused", {}).get(account, {}).get(path)
-        return since is not None and 0 <= time.time() - since < REFUSED_S
+        """Return whether this extra must not be asked for this account now."""
+        until: float = self._data.get("refused", {}).get(account, {}).get(path, 0)
+        # The limit guards against a clock that was wrong when this was saved
+        return 0 < until - time.time() <= REFUSED_S
 
-    def refuse(self, account: str, path: str) -> None:
-        """Stop asking for an extra, not even after a restart."""
+    def refuse(self, account: str, path: str, wait_s: float = REFUSED_S) -> None:
+        """Stop asking for an extra for a while, not even after a restart."""
         refused = self._data.setdefault("refused", {}).setdefault(account, {})
-        refused[path] = time.time()
+        refused[path] = time.time() + wait_s
         self._save_soon()
+
+    def record_extra(self, account: str, path: str, failure: str | None) -> None:
+        """Count the failures of an extra in a row, so that it cannot fail forever."""
+        failures = self._data.setdefault("extra_failures", {}).setdefault(account, {})
+        if failure is None:
+            if failures.pop(path, None):
+                self._save_soon()
+            return
+        count = failures.get(path, {}).get("count", 0) + 1
+        failures[path] = {"count": count, "last": failure}
+        self._save_soon()
+        if count >= MAX_EXTRA_FAILURES and not self.is_refused(account, path):
+            self.refuse(account, path, FAILING_S)
 
     # Answers that a restart can reuse
 
@@ -260,6 +277,9 @@ class ToshibaGuard:
                 for path in self._data.get("refused", {}).get(account, {})
                 if self.is_refused(account, path)
             ],
+            "extra_failures": dict(
+                self._data.get("extra_failures", {}).get(account, {})
+            ),
         }
 
 

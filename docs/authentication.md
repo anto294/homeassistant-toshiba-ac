@@ -95,7 +95,7 @@ endpoint that tells which units are connected was found through
 and the app 6.13.0 makes the same request. The one for the model of a unit comes from
 [`KaSroka/Toshiba-AC-control`](https://github.com/KaSroka/Toshiba-AC-control). Neither was
 tried by this client on a real account when it was added, so a refusal must cost as little
-as it can.
+as it can. The diagnostics file shows how the last failure of each was worded.
 
 ## What protects the account
 
@@ -109,7 +109,8 @@ restart starts with what it knew, so restarting cannot reset them.
 | A refusal of any status that says "Too many requests", as `{"isSuccess": false, "message": "Too many requests. Try again in 60 seconds."}` | The same as a 429, with the longer of the wait in the message and `Retry-After`. It comes before a 401, so the token stays, and on a form it is not a failed login. An accepted answer is never read for these words |
 | HTTP 401 | The token is never sent again, and Home Assistant asks for the password |
 | A token that says it expired | The same, without a request |
-| An extra refused with any HTTP 4xx, or with an answer that is not a success | It is not asked for again for 7 days, for that account. A 403 or 429 also stops everything, as above, and both extras for the 7 days. A 401 does not reject the token, because Toshiba accepted it for the list a moment earlier, and the next list shows if it stopped working |
+| An extra refused with any HTTP 4xx, or with an answer that is not a success | It is not asked for again for 7 days, for that account, and no other extra follows until the next list. A 403 or 429 also stops everything, as above, and both extras for the 7 days. A 401 does not reject the token, because Toshiba accepted it for the list a moment earlier, and the next list shows if it stopped working |
+| An extra that fails in another way, such as a timeout, an HTTP 5xx or an answer that tells nothing | No other extra follows until the next list. After 3 failures in a row it is not asked for again for a day, for that account, and then one more failure is enough for the next day |
 | 3 failed logins in an hour on one account | The form says to try later, and sends nothing |
 | A restart | Reuses a list of units up to 15 minutes old and an energy reading up to an hour old, so it costs one request for the socket address, or three after 15 minutes. If it keeps running for 5 minutes, two more requests correct the reused list. The models of the units add one request for each unit, once a month, on top of a new list |
 | A unit joins the account | The next list shows it, and a reload adds it, for one request. A unit that cannot be read causes no reload |

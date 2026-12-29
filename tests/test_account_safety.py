@@ -527,12 +527,16 @@ def test_a_refused_extra_is_asked_for_once_and_costs_nothing_else(
                 fake.bodies["online"] = body
             with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
                 entry = await add_entry(hass)
+                # A token that stopped working must not be sent with the next one
+                assert fake.requests["unit"] == 0
                 for _ in range(5):
                     await restart(hass, entry)
+                    await extras_done(entry)
                     await entry.runtime_data._async_refresh()
 
                 assert entry.state is ConfigEntryState.LOADED
                 assert fake.requests["online"] == 1
+                assert fake.requests["unit"] == 1
                 assert fake.requests["mapping"] == 11
                 assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
                 assert entry.runtime_data.connected
@@ -594,6 +598,65 @@ def test_a_refusal_concerns_one_account_and_one_extra(run_in_hass) -> None:
         assert not guard.is_refused("account-2", "/extra")
         assert guard.diagnostics("account-1")["refused_extras"] == ["/extra"]
         assert guard.diagnostics("account-2")["refused_extras"] == []
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "reason"),
+    [
+        (503, None, "HTTP 503"),
+        (200, "<html>", "the answer is not JSON"),
+        (200, "[]", "unexpected answer"),
+        (200, '{"IsSuccess": true, "ResObj": []}', "unexpected answer"),
+    ],
+)
+def test_an_extra_that_keeps_failing_waits_for_a_day(
+    run_in_hass, status, body, reason
+) -> None:
+    """Nothing refused it, so only a count on disk can end the requests for it."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["online"] = status
+            fake.bodies["online"] = body
+            path = api_module.ONLINE_PATH
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                entry = await add_entry(hass)
+                for _ in range(5):
+                    await restart(hass, entry)
+                    await extras_done(entry)
+                assert fake.requests["online"] == 3
+                # The other extra had its turn then
+                assert fake.requests["unit"] == 1
+                shown = entry.runtime_data.diagnostics()
+                assert shown["refused_extras"] == [path]
+                assert shown["extra_failures"] == {
+                    path: {"count": 3, "last": f"{path}: {reason}"}
+                }
+
+                # A day later, one more failure is enough
+                guard = await guard_module.async_get_guard(hass)
+                refused = guard._data["refused"][fake.consumer_id]
+                assert refused[path] - time.time() <= guard_module.FAILING_S
+                refused[path] -= guard_module.FAILING_S
+                with pytest.raises(ToshibaConnectionError):
+                    await entry.runtime_data._async_refresh()
+                await entry.runtime_data._async_refresh()
+                assert fake.requests["online"] == 4
+
+                # An answer starts the count over
+                refused[path] -= guard_module.FAILING_S
+                del fake.statuses["online"]
+                await entry.runtime_data._async_refresh()
+                assert hass.states.get(ONLINE).state == "on"
+                assert entry.runtime_data.diagnostics()["extra_failures"] == {}
+                fake.statuses["online"] = status
+                for _ in range(2):
+                    with pytest.raises(ToshibaConnectionError):
+                        await entry.runtime_data._async_refresh()
+                assert fake.requests["online"] == 7
+                await unload(hass, entry)
 
     run_in_hass(scenario)
 
