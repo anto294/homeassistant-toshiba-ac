@@ -69,6 +69,38 @@ always merged. Measured on two accounts:
   address expires, so addresses are never reused.
 - Heartbeats are irregular: 6 in 20 minutes across 5 units. They say nothing about
   availability, so a ping checks the socket instead.
+- A command from this client was echoed within a second, and reached another client in
+  about a second. Changes made in the app arrived 90 to 100 seconds after the time in
+  their own messages, four times. The cause of the difference is unknown. A command updates the state as soon as Toshiba accepts
+  it, and a slow answer from the unit must never lead to a repeat.
+- In the 8 °C mode the wire value is the target plus 16. A model 3 unit held it at 32, or
+  16 °C, when sent more, so its limit is 16 although the app's code suggests 30. Model 2
+  accepted 10 and 13 °C, and 14 and 16 °C from a client outside Home Assistant, whose limit
+  for this model stays at 13. Entering and leaving this mode does not
+  change the wire value by itself, so 13 °C would become 29 °C. So `send_state_to_ac` sends
+  a target with both: 8 °C, and then the earlier target or 20 °C. The earlier target is
+  kept in memory for one visit to the mode, and is dropped once the state shows that the
+  mode ended, by a command or from the app. A command that fails keeps it. The Toshiba app
+  sends its own targets: on a model 2 unit, once, 5 °C when entering, shown the same in the
+  app and here, and 22 °C when leaving, with the unit staying on in heat. Whether a unit
+  really heats in this mode was not seen, since the room was warmer than the target.
+- A unit can start self cleaning when it is turned off after at least 30 minutes in cool or
+  dry, as reported by a user. During the cleaning it reports ON, and the Toshiba app shows
+  on. The cleaning ends by itself, and in the app a second off ends it sooner.
+- Commands sent about 300 ms apart got their echoes after the next command had already
+  updated the state, so an entity showed the older value for a fraction of a second, and
+  settled on the last one. The list of units confirmed the end state.
+- Of about 30 accepted commands, two on one unit in a row got no echo, and the unit did not
+  apply them, although Toshiba answered `Success`. The same sequence worked when repeated.
+  The entity shows a command at once, so without an echo after 2 minutes a warning is
+  logged and the list corrects the state. The command is never repeated.
+- A unit reports its swing byte by itself when it turns on and off, with messages that do
+  not carry the `MB_` id of a client.
+- The app and another client can be connected to one account at the same time.
+- The timestamps of a unit's own messages are about an hour ahead, and off by tens of
+  seconds per unit. Do not use them.
+
+### Heartbeats
 
 A heartbeat has one hex byte per field, signed for the fields whose name holds `Temp`,
 with the encoding of the temperatures of the state: 126 is -1 °C, and 127, -128 and -1
@@ -105,36 +137,6 @@ reach the diagnostics. The device keeps the last heartbeat until the channel is 
 since nothing can ask for a fresh one after a reconnection, and `on_heartbeat_callback`
 fires for every heartbeat with a value, while `on_state_changed_callback` only fires when
 `iTemp` or `oTemp` change.
-- A command from this client was echoed within a second, and reached another client in
-  about a second. Changes made in the app arrived 90 to 100 seconds after the time in
-  their own messages, four times. The cause of the difference is unknown. A command updates the state as soon as Toshiba accepts
-  it, and a slow answer from the unit must never lead to a repeat.
-- In the 8 °C mode the wire value is the target plus 16. A model 3 unit held it at 32, or
-  16 °C, when sent more, so its limit is 16 although the app's code suggests 30. Model 2
-  accepted 10 and 13 °C, and 14 and 16 °C from a client outside Home Assistant, whose limit
-  for this model stays at 13. Entering and leaving this mode does not
-  change the wire value by itself, so 13 °C would become 29 °C. So `send_state_to_ac` sends
-  a target with both: 8 °C, and then the earlier target or 20 °C. The earlier target is
-  kept in memory for one visit to the mode, and is dropped once the state shows that the
-  mode ended, by a command or from the app. A command that fails keeps it. The Toshiba app
-  sends its own targets: on a model 2 unit, once, 5 °C when entering, shown the same in the
-  app and here, and 22 °C when leaving, with the unit staying on in heat. Whether a unit
-  really heats in this mode was not seen, since the room was warmer than the target.
-- A unit can start self cleaning when it is turned off after at least 30 minutes in cool or
-  dry, as reported by a user. During the cleaning it reports ON, and the Toshiba app shows
-  on. The cleaning ends by itself, and in the app a second off ends it sooner.
-- Commands sent about 300 ms apart got their echoes after the next command had already
-  updated the state, so an entity showed the older value for a fraction of a second, and
-  settled on the last one. The list of units confirmed the end state.
-- Of about 30 accepted commands, two on one unit in a row got no echo, and the unit did not
-  apply them, although Toshiba answered `Success`. The same sequence worked when repeated.
-  The entity shows a command at once, so without an echo after 2 minutes a warning is
-  logged and the list corrects the state. The command is never repeated.
-- A unit reports its swing byte by itself when it turns on and off, with messages that do
-  not carry the `MB_` id of a client.
-- The app and another client can be connected to one account at the same time.
-- The timestamps of a unit's own messages are about an hour ahead, and off by tens of
-  seconds per unit. Do not use them.
 
 ## The state and the merit string
 
