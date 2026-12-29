@@ -20,6 +20,7 @@ from custom_components.toshiba_ac_link.const import DOMAIN
 from custom_components.toshiba_ac_link.diagnostics import (
     async_get_config_entry_diagnostics,
 )
+from custom_components.toshiba_ac_link.entity import ToshibaAcEntity
 from custom_components.toshiba_ac_link.toshiba import guard as guard_module
 from custom_components.toshiba_ac_link.toshiba.api import ToshibaApi
 
@@ -29,8 +30,9 @@ from custom_components.toshiba_ac_link.toshiba.properties import (
     ToshibaAcMeritA,
     ToshibaAcMode,
 )
+from custom_components.toshiba_ac_link.toshiba.unit_details import UnitIdentity
 
-from .conftest import assert_translated
+from .conftest import assert_translated, make_device
 from .fake_toshiba import (
     OTHER_UNIT_ID,
     RUNNING_STATE,
@@ -422,6 +424,16 @@ def test_a_model_that_is_learned_later_updates_the_device(run_in_hass) -> None:
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)
+
+
+def test_an_entity_describes_the_device_as_it_is_known_when_added() -> None:
+    """The model can arrive after the entity was made, and must not be undone."""
+    device = make_device()
+    entity = ToshibaAcEntity(device)
+    assert entity.device_info.model == "Model 2"
+
+    device.identity = UnitIdentity(indoor_model="RAS-B10N4KVSG-E")
+    assert entity.device_info.model == "RAS-B10N4KVSG-E"
 
 
 def test_a_model_in_the_list_costs_no_request(run_in_hass) -> None:

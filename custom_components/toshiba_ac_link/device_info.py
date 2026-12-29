@@ -9,9 +9,9 @@ from .toshiba.device import ToshibaAcDevice
 
 
 # ---------------------------
-#   device_info
+#   unit_device_info
 # ---------------------------
-def device_info(unit: ToshibaAcDevice) -> DeviceInfo:
+def unit_device_info(unit: ToshibaAcDevice) -> DeviceInfo:
     """Return the device of a unit, with its model name once Toshiba told it.
 
     Toshiba's own number for the kind of unit always shows, because the README and

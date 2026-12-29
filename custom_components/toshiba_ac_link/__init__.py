@@ -17,7 +17,7 @@ from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
-from .device_info import device_info
+from .device_info import unit_device_info
 from .toshiba.api import LoginResult
 from .toshiba.device import ToshibaAcDevice
 from .toshiba.errors import (
@@ -110,14 +110,14 @@ def _async_unit_identified(
 ) -> None:
     """Show the model of a unit that is already in the device registry."""
     registry = dr.async_get(hass)
-    info = device_info(unit)
+    info = unit_device_info(unit)
     for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
         if (DOMAIN, unit.ac_unique_id) in device.identifiers:
             registry.async_update_device(
                 device.id,
-                model=info["model"],
-                model_id=info["model_id"],
-                serial_number=info["serial_number"],
+                model=info.model,
+                model_id=info.model_id,
+                serial_number=info.serial_number,
             )
 
 
