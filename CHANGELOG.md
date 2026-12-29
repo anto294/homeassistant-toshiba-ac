@@ -12,8 +12,9 @@ be tried on a real unit, and the README lists them under "Tested units".
 
 ### Added
 
-- A problem sensor for each unit that reports whether it has a fault. Its `error_code`
-  attribute holds the code that the Toshiba app shows, and the README lists the codes.
+- A problem sensor for each unit, which turns on when the unit reports a fault. Its
+  `error_code` attribute holds the code that the Toshiba app shows, and the README lists
+  the codes.
 - A connectivity sensor, which tells whether a unit is connected to Toshiba through its
   Wi-Fi. It takes one more request about every 30 minutes, for all units together.
 - The device of a unit shows its model, such as RAS-B10N4KVSG-E, and its serial number, if

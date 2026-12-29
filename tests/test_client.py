@@ -404,8 +404,8 @@ def test_a_unit_without_a_filter_timer_or_a_silent_night_has_no_sensors(
     run_in_hass(scenario)
 
 
-def test_a_unit_that_reports_no_faults_has_no_problem_sensor(run_in_hass) -> None:
-    """An entity that could never change would only look reassuring."""
+def test_the_problem_sensor_is_unknown_until_the_unit_tells(run_in_hass) -> None:
+    """It must not look reassuring until then, and must not miss a later fault."""
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
@@ -413,8 +413,14 @@ def test_a_unit_that_reports_no_faults_has_no_problem_sensor(run_in_hass) -> Non
             fake.units[0]["ACStateData"] = state[:20] + "ff" + state[22:]
             entry = await add_entry(hass)
 
-            assert hass.states.get("climate.living_room") is not None
-            assert hass.states.get("binary_sensor.living_room_problem") is None
+            problem = "binary_sensor.living_room_problem"
+            assert hass.states.get(problem).state == "unknown"
+
+            await fake.publish("CMD_FCU_FROM_AC", {"data": "ff" * 10 + "04" + "ff" * 8})
+            await wait_until(lambda: hass.states.get(problem).state == "on")
+            assert hass.states.get(problem).attributes["error_code"] == "04"
+            await entry.runtime_data._async_refresh()
+            assert hass.states.get(problem).state == "off"
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

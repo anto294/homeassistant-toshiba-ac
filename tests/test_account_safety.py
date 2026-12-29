@@ -102,8 +102,8 @@ def test_fifty_restarts_make_no_login_and_reuse_the_units(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
-def test_a_list_saved_by_an_older_version_is_asked_for_once_more(run_in_hass) -> None:
-    """Until 0.3.0 the saved states had no fault code, which decides on a sensor."""
+def test_an_update_reuses_the_list_that_the_older_version_saved(run_in_hass) -> None:
+    """Until 0.3.0 the states in it had no fault code, which comes with the next one."""
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
@@ -111,17 +111,19 @@ def test_a_list_saved_by_an_older_version_is_asked_for_once_more(run_in_hass) ->
             await hass.config_entries.async_unload(entry.entry_id)
             guard = await guard_module.async_get_guard(hass)
             cached = guard.cached("units", fake.consumer_id)
-            del cached["format"]
+            del cached["online"]
             unit = cached["groups"][0]["ACList"][0]
             unit["ACStateData"] = unit["ACStateData"][:20] + "ffffffff1002ffffff"
-            er.async_get(hass).async_remove("binary_sensor.living_room_problem")
             await guard.async_save_now()
 
             for _ in range(5):
                 await restart(hass, entry)
+            problem = "binary_sensor.living_room_problem"
+            assert hass.states.get(problem).state == "unknown"
+            assert fake.requests["mapping"] == 1
 
-            assert hass.states.get("binary_sensor.living_room_problem").state == "off"
-            assert fake.requests["mapping"] == 2
+            await entry.runtime_data._async_refresh()
+            assert hass.states.get(problem).state == "off"
             await unload(hass, entry)
 
     run_in_hass(scenario)

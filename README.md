@@ -104,7 +104,7 @@ Each unit becomes a device, with its model and serial number if Toshiba knows th
 | Connectivity | Binary sensor | Diagnostic. Whether the unit is connected to Toshiba through its Wi-Fi. Checked with each list of units, about every 30 minutes, and turned on sooner by what the unit sends. Unknown if Toshiba does not tell. A unit that is not connected keeps its last known values in the other entities, and does not get commands |
 | Filter time left | Sensor | Diagnostic. The hours until the filter needs cleaning, 0 when it is due, and unknown while nothing counts them. Only on units whose list entry has this count, which you start in the Toshiba app |
 | Silent night mode | Binary sensor | Diagnostic, disabled at first. On while the schedule that keeps the outdoor unit quiet is running, which can limit other functions. Only on units whose list entry tells it |
-| Problem | Binary sensor | Diagnostic. On when the unit reports a fault, with its code in the `error_code` attribute. See [Problem codes](#problem-codes) |
+| Problem | Binary sensor | Diagnostic. On when the unit reports a fault, with its code in the `error_code` attribute. Unknown while the unit does not tell. See [Problem codes](#problem-codes) |
 | Outdoor unit silent mode | Select | Off, Silent 1, Silent 2 |
 | Fireplace mode | Select | Off, Fireplace 1, Fireplace 2 |
 | 8 °C mode | Switch | Frost protection, with a target of 5 to 13 °C, or to 16 °C on model 3 units. Turning it on sets the target to 8 °C. Turning it off goes back to the target from before Home Assistant turned it on, or to 20 °C if that is not known, such as after a restart or when it was turned on in the app |
@@ -142,7 +142,7 @@ The problem sensor turns on when a unit reports a fault, and its `error_code` at
 | 1F | Compressor failure |
 | 21 | High pressure |
 
-A commercial unit shows a letter and a number, such as E01 or P19, which its service manual explains. The sensor exists only on units that report whether they have a fault. For what to do about a code, ask a Toshiba service partner.
+A commercial unit shows a letter and a number, such as E01 or P19, which its service manual explains. For what to do about a code, ask a Toshiba service partner.
 
 ### Heartbeat values
 

@@ -47,11 +47,10 @@ async def async_setup_entry(
             new_entities.append(ToshibaAcSelfCleaningEntity(device))
         else:
             _LOGGER.debug("AC device %s does not support self cleaning", device.name)
-        if device.reports_faults:
-            new_entities.append(ToshibaAcProblemEntity(device))
         if device.details.silent_night is not None:
             new_entities.append(ToshibaAcSilentNightEntity(device))
-        # Unknown if Toshiba does not tell, which it may do later
+        # Unknown while the unit or Toshiba does not tell, which can change at any time
+        new_entities.append(ToshibaAcProblemEntity(device))
         new_entities.append(ToshibaAcConnectionEntity(device))
 
     if new_entities:
@@ -97,8 +96,10 @@ class ToshibaAcProblemEntity(ToshibaAcStateEntity, BinarySensorEntity):
         self._attr_unique_id = f"{device.ac_unique_id}_problem"
 
     @property
-    def is_on(self) -> bool:
-        """Return True if the unit reports a fault."""
+    def is_on(self) -> bool | None:
+        """Return True if the unit reports a fault, or None if it does not tell."""
+        if not self._device.reports_faults:
+            return None
         return self._device.fault_code is not None
 
     @property
