@@ -194,22 +194,23 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             self.details = details
             await self.state_changed()
 
-    async def handle_silent_night(self, status: str) -> None:
+    async def handle_silent_night(self, status: str) -> bool:
         """Read the silent night from a push, which starts with a byte of flags.
 
         Bit 0 says that the schedule is set, and bit 1 that it is on now. The hours of
-        the schedule follow.
+        the schedule follow. Return whether it told anything.
         """
         try:
             flags = bytes.fromhex(status)[0]
         except (IndexError, ValueError):
-            return
+            return False
         # As in a state, these mean no data
         if flags >= 0xFE:
-            return
+            return False
         await self.async_update_details(
             replace(self.details, silent_night=flags & 0x03 == 0x03)
         )
+        return True
 
     async def async_set_online(self, online: bool | None) -> None:
         """Take whether the unit is connected to Toshiba."""

@@ -360,8 +360,10 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
 
     def _remember_state(self, device: ToshibaAcDevice) -> None:
         """Keep the saved list correct, for a restart that reuses it."""
-        self._guard.remember_unit_state(
-            self._consumer_id, device.ac_unique_id, device.fcu_state.encode()
+        self._guard.remember_unit(
+            self._consumer_id,
+            device.ac_unique_id,
+            ACStateData=device.fcu_state.encode(),
         )
 
     # Realtime channel
@@ -396,7 +398,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         self._start_short_task(self._async_heard_from(device))
         if data.get("cmd") == "CMD_FCU_FROM_AC":
             if isinstance(night := payload.get("silentNightStatus"), str):
-                self._start_short_task(device.handle_silent_night(night))
+                self._start_short_task(self._async_silent_night(device, night))
             if isinstance(hex_state := payload.get("data"), str):
                 self._start_short_task(self._async_update_device(device, hex_state))
         elif data.get("cmd") == "CMD_HEARTBEAT":
@@ -410,6 +412,17 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             await device.async_update_state(hex_state)
         except _BAD_DATA_ERRORS as ex:
             _LOGGER.debug("Ignoring a state of %s: %s", device.name, ex)
+
+    async def _async_silent_night(self, device: ToshibaAcDevice, status: str) -> None:
+        """Take a silent night that a unit published, also for the next start."""
+        if not await device.handle_silent_night(status):
+            return
+        is_on = device.details.silent_night
+        self._guard.remember_unit(
+            self._consumer_id,
+            device.ac_unique_id,
+            SilentNight={"IsEnable": is_on, "IsOperate": is_on},
+        )
 
     def _start_short_task(self, coroutine: Any) -> None:
         """Run work that ends by itself, and that shutdown does not have to wait for."""

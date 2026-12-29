@@ -307,6 +307,11 @@ def test_the_filter_and_the_silent_night_come_with_the_list(run_in_hass) -> None
             await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "031606"})
             await wait_until(lambda: hass.states.get(night).state == "on")
             assert len(told) == 1
+
+            # A restart that reuses the list still knows it
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert hass.states.get(night).state == "on"
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

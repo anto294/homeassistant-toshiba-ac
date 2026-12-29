@@ -221,7 +221,7 @@ class ToshibaGuard:
         self._data.setdefault("cache", {}).setdefault(kind, {})[account] = value
         await self._async_save()
 
-    def remember_unit_state(self, account: str, unit_id: str, state: str) -> None:
+    def remember_unit(self, account: str, unit_id: str, **fields: Any) -> None:
         """Correct a unit in the saved list, keeping the age of that list.
 
         This is not a limit, so a delayed save is enough, which spares the disk when a
@@ -233,7 +233,7 @@ class ToshibaGuard:
         for group in cached["groups"]:
             for unit in group.get("ACList", []) if isinstance(group, dict) else []:
                 if isinstance(unit, dict) and unit.get("DeviceUniqueId") == unit_id:
-                    unit["ACStateData"] = state
+                    unit.update(fields)
         self._store.async_delay_save(lambda: self._data, REMEMBER_DELAY_S)
 
     def remember_online(self, account: str, online: dict[str, bool]) -> None:
