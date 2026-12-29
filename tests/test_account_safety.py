@@ -780,6 +780,33 @@ def test_the_extras_wait_for_the_channel(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+def test_a_channel_that_closes_ends_the_extras(run_in_hass) -> None:
+    """A refusal of the next one could keep it closed."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.online_delay_s = 0.2
+            entry = await add_entry(hass, wait_for_extras=False)
+            manager = entry.runtime_data
+            await wait_until(manager._api._spacing.locked)
+
+            fake.refuse_sockets = True
+            await fake.sockets[-1].close()
+            await wait_until(lambda: not manager.connected)
+            (extras,) = (t for t in manager._tasks if t.get_name().endswith("extras"))
+            await wait_until(extras.done)
+            assert fake.requests["online"] == 1
+            assert fake.requests["unit"] == 0
+
+            # Nor does a list bring them while it is closed
+            await manager._async_refresh()
+            assert fake.requests["online"] == 1
+            assert fake.requests["unit"] == 0
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
 def test_a_unit_that_left_the_list_is_not_asked_about(run_in_hass) -> None:
     """It stays known for one more list, and Toshiba could refuse to tell about it."""
 

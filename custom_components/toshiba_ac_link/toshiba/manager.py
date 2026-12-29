@@ -238,10 +238,11 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
 
         Not of others, since one that left could be refused, and that counts for all.
         A failure or a refusal ends this turn, so that commands do not wait behind the
-        next ones, and a token that stopped working is not sent again.
+        next ones, and a token that stopped working is not sent again. So does a closed
+        channel, which a refusal would keep closed.
         """
         listed = self._listed
-        if listed and self._api.tells_online:
+        if listed and self.connected and self._api.tells_online:
             online = await self._api.async_get_online([d.ac_unique_id for d in listed])
             # Of all units, so that one which the list lacks does not keep an old answer
             for device in self.devices:
@@ -349,7 +350,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         # Those never asked for come first, since one refusal ends this for a week
         due.sort(key=lambda entry: entry[0])
         for _, device in due[:IDENTITIES_PER_LIST]:
-            if not self._api.tells_identity:
+            if not self.connected or not self._api.tells_identity:
                 return
             known, _ = self._saved_identity(device)
             # Before the request, so that whatever happens to it, others get their turn
@@ -539,9 +540,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         if removed or any(self._is_new_and_readable(unit) for unit in units):
             self._on_units_changed(removed)
             return
-        # Only with the channel open, which a refusal would keep closed
-        if self.connected:
-            await self._async_update_extras()
+        await self._async_update_extras()
 
     def _units_gone_twice(self, units: list[UnitInfo], skipped: int) -> set[str]:
         """Return the known units that two answers in a row did not list.
