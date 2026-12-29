@@ -482,12 +482,15 @@ class ToshibaAcFcuState:
         def merged(current: int, new: int) -> int:
             """Return the byte after a change, which can hold the defrost bits alone.
 
-            The app sends a defrost command that way, and the unit repeats it.
+            The app sends a defrost command that way, and the unit repeats it. Such a
+            unit is not cleaning itself, but it still has the function.
             """
             codec = ToshibaAcFcuState.AcSelfCleaning
-            if new > codec.DEFROST or current == ToshibaAcFcuState.NONE_VAL:
-                return new
-            return current & ~codec.DEFROST | new
+            if new <= codec.DEFROST and codec.from_raw(current) != (
+                ToshibaAcSelfCleaning.NONE
+            ):
+                return codec.REPORTED | new
+            return new
 
         @staticmethod
         def to_raw(self_cleaning: ToshibaAcSelfCleaning) -> int:

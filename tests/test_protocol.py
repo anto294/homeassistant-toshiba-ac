@@ -233,16 +233,31 @@ def test_defrost_bits_do_not_hide_the_self_cleaning(byte, cleaning) -> None:
     assert state.ac_self_cleaning is cleaning
 
 
-def test_a_defrost_command_leaves_the_self_cleaning_alone() -> None:
-    """The app sends the defrost bits alone, and its command comes back as it is."""
-    state = ToshibaAcFcuState.from_hex_state(self_cleaning_byte(0x18))
+@pytest.mark.parametrize("before", [0x10, 0x18])
+def test_a_defrost_command_does_not_hide_the_function(before) -> None:
+    """The app sends the defrost bits alone, and its command comes back as it is.
+
+    It takes them for a unit that does not clean itself.
+    """
+    state = ToshibaAcFcuState.from_hex_state(self_cleaning_byte(before))
 
     assert state.update(self_cleaning_byte(0x01))
-    assert state.ac_self_cleaning is ToshibaAcSelfCleaning.ON
-    assert not state.update(self_cleaning_byte(0x01))
-
-    assert state.update(self_cleaning_byte(0x11))
     assert state.ac_self_cleaning is ToshibaAcSelfCleaning.OFF
+    assert not state.update(self_cleaning_byte(0x01))
+    assert not state.update(self_cleaning_byte(0x11))
+
+    assert state.update(self_cleaning_byte(0x19))
+    assert state.ac_self_cleaning is ToshibaAcSelfCleaning.ON
+
+
+def test_a_defrost_command_does_not_make_up_the_function() -> None:
+    """A unit that never told about a self cleaning may not have it."""
+    state = ToshibaAcFcuState()
+
+    state.update(self_cleaning_byte(0x01))
+    state.update(self_cleaning_byte(0x00))
+
+    assert state.ac_self_cleaning is ToshibaAcSelfCleaning.NONE
 
 
 def fault_byte(value: int) -> str:
