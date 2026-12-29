@@ -198,8 +198,11 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Read the silent night from a push, which starts with a byte of flags.
 
         Bit 0 says that the schedule is set, and bit 1 that it is on now. The hours of
-        the schedule follow. Return whether it told anything.
+        the schedule follow. Return whether it told anything. A unit whose list entry
+        does not tell it has no sensor for it, so there it counts for nothing.
         """
+        if self.details.silent_night is None:
+            return False
         try:
             flags = bytes.fromhex(status)[0]
         except (IndexError, ValueError):

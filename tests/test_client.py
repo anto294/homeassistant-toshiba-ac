@@ -323,9 +323,15 @@ def test_a_unit_without_a_filter_timer_or_a_silent_night_has_no_sensors(
     """The units measured so far showed neither."""
 
     async def scenario(hass: HomeAssistant) -> None:
-        async with run_fake_toshiba():
+        async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             registry = er.async_get(hass)
+            # Not even if the unit publishes it, which a restart would remember
+            await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "031606"})
+            await fake.publish("CMD_HEARTBEAT", {"iTemp": "14"})
+            unit = await the_unit(entry)
+            await wait_until(lambda: unit.ac_indoor_temperature == 20)
+            await hass.config_entries.async_reload(entry.entry_id)
             for entity_id in (
                 "sensor.living_room_filter_time_left",
                 "binary_sensor.living_room_silent_night_mode",
