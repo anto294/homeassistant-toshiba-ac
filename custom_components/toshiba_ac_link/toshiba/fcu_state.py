@@ -433,18 +433,47 @@ class ToshibaAcFcuState:
             }[air_pure_ion]
 
     class AcSelfCleaning:
+        # This byte holds bits: 0x10 says that it tells about the cleaning, and 0x08 that
+        # the cleaning runs. The two lowest ones belong to the defrost of the outdoor
+        # unit, 0x01 for the strong defrost setting and 0x02 for a defrost on demand.
+        REPORTED = 0x10
+        RUNNING = 0x08
+        STRONG_DEFROST = 0x01
+        DEFROST = 0x03
+        ALL = 0x1F
+
         @staticmethod
         def from_raw(raw: int) -> ToshibaAcSelfCleaning:
+            codec = ToshibaAcFcuState.AcSelfCleaning
+            if raw <= codec.ALL and raw & codec.REPORTED:
+                return (
+                    ToshibaAcSelfCleaning.ON
+                    if raw & codec.RUNNING
+                    else ToshibaAcSelfCleaning.OFF
+                )
             return _decode(
                 "AcSelfCleaning",
                 {
-                    0x18: ToshibaAcSelfCleaning.ON,
-                    0x10: ToshibaAcSelfCleaning.OFF,
+                    # The defrost bits alone say nothing about the cleaning
+                    **dict.fromkeys(
+                        range(codec.DEFROST + 1), ToshibaAcSelfCleaning.NONE
+                    ),
                     ToshibaAcFcuState.NONE_VAL: ToshibaAcSelfCleaning.NONE,
                 },
                 raw,
                 ToshibaAcSelfCleaning.NONE,
             )
+
+        @staticmethod
+        def merged(current: int, new: int) -> int:
+            """Return the byte after a change, which can hold the defrost bits alone.
+
+            The app sends a defrost command that way, and the unit repeats it.
+            """
+            codec = ToshibaAcFcuState.AcSelfCleaning
+            if new > codec.DEFROST or current == ToshibaAcFcuState.NONE_VAL:
+                return new
+            return current & ~codec.DEFROST | new
 
         @staticmethod
         def to_raw(self_cleaning: ToshibaAcSelfCleaning) -> int:
@@ -565,7 +594,6 @@ class ToshibaAcFcuState:
             "_ac_merit_b",
             "_ac_merit_a",
             "_ac_air_pure_ion",
-            "_ac_self_cleaning",
             "_ac_wireless_led",
         ]
 
@@ -584,6 +612,14 @@ class ToshibaAcFcuState:
                 current_state,
             ]:
                 setattr(self, enum_state, updated_state)
+                changed = True
+
+        if state_update._ac_self_cleaning != ToshibaAcFcuState.NONE_VAL:
+            merged = ToshibaAcFcuState.AcSelfCleaning.merged(
+                self._ac_self_cleaning, state_update._ac_self_cleaning
+            )
+            if merged != self._ac_self_cleaning:
+                self._ac_self_cleaning = merged
                 changed = True
 
         for temperature_state in temperature_states:
@@ -730,6 +766,13 @@ class ToshibaAcFcuState:
     @ac_self_cleaning.setter
     def ac_self_cleaning(self, val: ToshibaAcSelfCleaning) -> None:
         self._ac_self_cleaning = ToshibaAcFcuState.AcSelfCleaning.to_raw(val)
+
+    def stop_self_cleaning(self, current: ToshibaAcFcuState) -> None:
+        """Ask to end the cleaning, and keep the strong defrost setting next to it."""
+        codec = ToshibaAcFcuState.AcSelfCleaning
+        self._ac_self_cleaning = codec.to_raw(ToshibaAcSelfCleaning.OFF) | (
+            current._ac_self_cleaning & codec.STRONG_DEFROST
+        )
 
     @property
     def ac_wireless_led(self) -> ToshibaAcWirelessLed:

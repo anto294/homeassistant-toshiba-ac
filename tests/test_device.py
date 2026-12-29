@@ -211,6 +211,21 @@ async def test_what_the_unit_cannot_do_in_its_mode_is_taken_out(
     assert getattr(sent_state(unit), attribute) is sent
 
 
+@pytest.mark.parametrize(("reported", "sent"), [("18", "10"), ("19", "11")])
+async def test_ending_the_self_cleaning_keeps_the_strong_defrost(
+    reported, sent
+) -> None:
+    """Both are bits of one byte, and the user only asked for the unit to start."""
+    unit = make_unit(RUNNING_STATE[:28] + reported + RUNNING_STATE[30:])
+
+    await unit.set_ac_status(ToshibaAcStatus.ON)
+
+    unit_id, frame = unit._send_command.await_args.args
+    assert unit_id == "unit-1"
+    assert frame[28:30] == sent
+    assert unit.ac_self_cleaning is ToshibaAcSelfCleaning.OFF
+
+
 async def test_the_led_of_a_unit_without_one_is_left_alone() -> None:
     """The merit string does not list the LED: a unit that has one reports it."""
     unit = make_unit("3042124131640010171bfe0b00001000ff0000")

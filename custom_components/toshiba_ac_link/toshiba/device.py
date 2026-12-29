@@ -261,7 +261,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             state.ac_status == ToshibaAcStatus.ON
             and self.ac_self_cleaning == ToshibaAcSelfCleaning.ON
         ):
-            state.ac_self_cleaning = ToshibaAcSelfCleaning.OFF
+            state.stop_self_cleaning(self.fcu_state)
 
         # What _limit_to_supported left decides, since a mode without 8 °C takes it out
         in_8c = self.ac_merit_a == ToshibaAcMeritA.HEATING_8C

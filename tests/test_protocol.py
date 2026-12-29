@@ -193,6 +193,45 @@ def test_a_preset_also_reads_as_vanes(legacy, vertical, horizontal) -> None:
     assert state.ac_horizontal_swing_mode is horizontal
 
 
+def self_cleaning_byte(value: int) -> str:
+    """Return a state in which only the byte of the self cleaning is set."""
+    return "ff" * 14 + f"{value:02x}" + "ff" * 4
+
+
+@pytest.mark.parametrize(
+    ("byte", "cleaning"),
+    [
+        (0x10, ToshibaAcSelfCleaning.OFF),
+        (0x11, ToshibaAcSelfCleaning.OFF),
+        (0x12, ToshibaAcSelfCleaning.OFF),
+        (0x18, ToshibaAcSelfCleaning.ON),
+        (0x19, ToshibaAcSelfCleaning.ON),
+        (0x1B, ToshibaAcSelfCleaning.ON),
+        # The defrost bits alone, no data, and bits that no app version uses
+        (0x01, ToshibaAcSelfCleaning.NONE),
+        (0xFF, ToshibaAcSelfCleaning.NONE),
+        (0xFE, ToshibaAcSelfCleaning.NONE),
+    ],
+)
+def test_defrost_bits_do_not_hide_the_self_cleaning(byte, cleaning) -> None:
+    """A unit with strong defrost on reports 11 or 19, not 10 or 18."""
+    state = ToshibaAcFcuState.from_hex_state(self_cleaning_byte(byte))
+
+    assert state.ac_self_cleaning is cleaning
+
+
+def test_a_defrost_command_leaves_the_self_cleaning_alone() -> None:
+    """The app sends the defrost bits alone, and its command comes back as it is."""
+    state = ToshibaAcFcuState.from_hex_state(self_cleaning_byte(0x18))
+
+    assert state.update(self_cleaning_byte(0x01))
+    assert state.ac_self_cleaning is ToshibaAcSelfCleaning.ON
+    assert not state.update(self_cleaning_byte(0x01))
+
+    assert state.update(self_cleaning_byte(0x11))
+    assert state.ac_self_cleaning is ToshibaAcSelfCleaning.OFF
+
+
 def test_a_state_can_be_described_for_the_log() -> None:
     """The text names the values."""
     text = str(ToshibaAcFcuState.from_hex_state(RUNNING_STATE))
