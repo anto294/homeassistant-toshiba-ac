@@ -69,6 +69,10 @@ def test_a_new_unit_appears_with_one_more_request(run_in_hass) -> None:
                 "channel": 2,
             }
 
+            # The one that was there keeps what is known about it through the reload
+            online = "binary_sensor.living_room_connectivity"
+            assert hass.states.get(online).state == "on"
+
             await refresh(hass, entry)
             assert fake.requests == {
                 "login": 1,

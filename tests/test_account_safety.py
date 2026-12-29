@@ -767,9 +767,20 @@ def test_an_extra_is_asked_for_again_after_a_failure_that_can_pass(
 
             # A failure like that says nothing about the units either
             fake.statuses["online"] = 503
+            for _ in range(manager_module.MAX_UNANSWERED - 1):
+                await entry.runtime_data._async_refresh()
+                assert hass.states.get(ONLINE).state == "on"
+
+            # But what is known grows old, and a unit alone cannot renew it, since
+            # nothing would then show that it is gone
             await entry.runtime_data._async_refresh()
-            assert fake.requests["online"] == 3
-            assert hass.states.get(ONLINE).state == "on"
+            assert hass.states.get(ONLINE).state == "unknown"
+            await fake.publish("CMD_HEARTBEAT", {"iTemp": "14"})
+            climate = "climate.living_room"
+            await wait_until(
+                lambda: hass.states.get(climate).attributes["current_temperature"] == 20
+            )
+            assert hass.states.get(ONLINE).state == "unknown"
             await unload(hass, entry)
 
     run_in_hass(scenario)

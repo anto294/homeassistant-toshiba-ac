@@ -52,6 +52,10 @@ IDENTITY_S = 30 * 24 * 3600
 IDENTITY_RETRY_S = 24 * 3600
 IDENTITIES_PER_LIST = 5
 
+# After this many lists in a row without an answer about the connection of the units,
+# what is known about it is too old to show
+MAX_UNANSWERED = 3
+
 FIRST_CONNECTION_WAIT_S = 10
 
 # Toshiba can accept a command that the unit never applies. An echo normally arrives
@@ -106,6 +110,9 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         self._awaited_echoes: set[str] = set()
         self._echo_timer: asyncio.TimerHandle | None = None
         self._refresh_at_once = False
+        # Whether Toshiba told about the connection of the units, and not too long ago
+        self._online_is_known = False
+        self._unanswered = 0
 
     # Start and stop
 
@@ -210,7 +217,13 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         await self._guard.async_cache(
             "units",
             self._consumer_id,
-            {"at": time.time(), "format": UNITS_FORMAT, "groups": groups},
+            {
+                "at": time.time(),
+                "format": UNITS_FORMAT,
+                "groups": groups,
+                # A reload can come before the next answer about it
+                "online": self._known_online(),
+            },
         )
         return groups
 
@@ -239,11 +252,13 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             if not self._api.tells_online:
                 await self._async_set_online({})
             raise
-        if online is None:
-            # The new list was saved without what is still known
-            self._remember_online()
-        else:
+        if online is not None:
+            self._unanswered = 0
             await self._async_set_online(online)
+            return
+        self._unanswered += 1
+        if self._unanswered >= MAX_UNANSWERED:
+            await self._async_set_online({})
 
     def _apply_identities(self) -> None:
         """Hand the units the models that the list or an earlier answer told."""
@@ -305,26 +320,28 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
 
     async def _async_set_online(self, online: dict[str, bool]) -> None:
         """Hand this to the units, None to those that it does not name."""
+        self._online_is_known = bool(online)
         for device in self.devices:
             await device.async_set_online(online.get(device.ac_unique_id))
-        self._remember_online()
+        self._guard.remember_online(self._consumer_id, self._known_online())
 
     async def _async_heard_from(self, device: ToshibaAcDevice) -> None:
-        """Take what a unit publishes as proof that it is connected."""
-        if self._api.tells_online and not device.online:
-            await device.async_set_online(True)
-            self._remember_online()
+        """Take what a unit publishes as proof that it is connected.
 
-    def _remember_online(self) -> None:
-        """Keep which units are connected, for a restart that reuses the list."""
-        self._guard.remember_online(
-            self._consumer_id,
-            {
-                device.ac_unique_id: device.online
-                for device in self.devices
-                if device.online is not None
-            },
-        )
+        Not while Toshiba does not tell about it, since then nothing would show that
+        the unit is gone again.
+        """
+        if self._online_is_known and not device.online:
+            await device.async_set_online(True)
+            self._guard.remember_online(self._consumer_id, self._known_online())
+
+    def _known_online(self) -> dict[str, bool]:
+        """Return which units are connected, for a restart that reuses the list."""
+        return {
+            device.ac_unique_id: device.online
+            for device in self.devices
+            if device.online is not None
+        }
 
     def _build_device(self, unit: UnitInfo) -> ToshibaAcDevice:
         """Return a unit, or raise one of _BAD_DATA_ERRORS."""

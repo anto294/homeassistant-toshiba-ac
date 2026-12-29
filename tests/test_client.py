@@ -226,6 +226,7 @@ def test_the_connection_sensor_follows_the_unit(run_in_hass) -> None:
             for status in (0, 503):
                 fake.statuses["online"] = status
                 if status:
+                    await wait_until(lambda: entry.runtime_data.connected)
                     await entry.runtime_data._async_refresh()
                 await hass.config_entries.async_reload(entry.entry_id)
                 await hass.async_block_till_done()
