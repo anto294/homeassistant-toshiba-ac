@@ -261,6 +261,11 @@ class ToshibaAcFeatures:
         nothing else tells which ones it lacks.
         """
         merit = int(f"{merit_feature_hexstring:<04.4}", base=16)
+        modes = [
+            mode
+            for bit, mode in COMMERCIAL_MODE_BITS.items()
+            if operation_modes and operation_modes & bit
+        ]
         five_speeds = merit & 0x01
         fan_modes = [
             ToshibaAcFanMode.NONE,
@@ -280,14 +285,7 @@ class ToshibaAcFeatures:
 
         return cls(
             list(ToshibaAcStatus),
-            [
-                ToshibaAcMode.NONE,
-                *(
-                    mode
-                    for bit, mode in COMMERCIAL_MODE_BITS.items()
-                    if not operation_modes or operation_modes & bit
-                ),
-            ],
+            [ToshibaAcMode.NONE, *(modes or COMMERCIAL_MODE_BITS.values())],
             fan_modes,
             (
                 [

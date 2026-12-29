@@ -370,7 +370,7 @@ def test_a_commercial_unit_reads_its_merit_string_in_another_way() -> None:
     assert features.ac_energy_report
 
 
-@pytest.mark.parametrize("operation_modes", [None, 0])
+@pytest.mark.parametrize("operation_modes", [None, 0, 0x40, 0x90])
 def test_a_commercial_unit_can_lack_almost_everything(operation_modes) -> None:
     """Without the field for its modes, all of them can be chosen."""
     features = ToshibaAcFeatures.from_merit_string_and_model(
