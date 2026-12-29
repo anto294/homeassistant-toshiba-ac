@@ -430,10 +430,15 @@ def test_a_model_that_is_learned_later_updates_the_device(run_in_hass, caplog) -
             assert fake.requests["unit"] == 2
             assert the_device(hass).model == "RAS-B10N4KVSG-E"
 
-            # A list that starts to tell it goes first
+            # A list that tells a part of it completes it, and goes first
+            fake.units[0]["Fcu"] = {"serial_number": "999"}
+            await entry.runtime_data._async_refresh()
+            assert the_device(hass).model == "RAS-B10N4KVSG-E"
+            assert the_device(hass).serial_number == "999"
             fake.units[0]["Fcu"] = {"model_name": "RAS-B13N4KVSG-E"}
             await entry.runtime_data._async_refresh()
             assert the_device(hass).model == "RAS-B13N4KVSG-E"
+            assert fake.requests["unit"] == 2
             assert "deprecated" not in caplog.text
             await hass.config_entries.async_unload(entry.entry_id)
 

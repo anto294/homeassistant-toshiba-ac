@@ -301,15 +301,28 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             await device.async_set_online(saved["units"].get(device.ac_unique_id))
         self._keep_online(saved["at"])
 
+    def _saved_identity(self, device: ToshibaAcDevice) -> tuple[UnitIdentity, float]:
+        """Return what earlier answers told about a unit, and when to ask again."""
+        identities = self._guard.cached("identities", self._consumer_id) or {}
+        saved = identities.get(device.ac_unique_id, {})
+        return UnitIdentity(**saved.get("identity", {})), saved.get("again", 0)
+
+    async def _async_save_identity(
+        self, device: ToshibaAcDevice, identity: UnitIdentity, wait_s: float
+    ) -> None:
+        """Save what is known about a unit, and ask again after a while."""
+        identities = self._guard.cached("identities", self._consumer_id) or {}
+        saved = {"identity": asdict(identity), "again": time.time() + wait_s}
+        await self._guard.async_cache(
+            "identities", self._consumer_id, {**identities, device.ac_unique_id: saved}
+        )
+
     def _apply_identities(self) -> None:
         """Hand the units the models that the list or an earlier answer told."""
-        saved = self._guard.cached("identities", self._consumer_id) or {}
         for device in self.devices:
-            identity = device.details.identity
-            if identity == UnitIdentity():
-                found = saved.get(device.ac_unique_id, {}).get("identity")
-                identity = UnitIdentity(**found) if found else device.identity
-            self._set_identity(device, identity)
+            saved, _ = self._saved_identity(device)
+            identity = device.details.identity.or_else(saved)
+            self._set_identity(device, identity.or_else(device.identity))
 
     def _set_identity(self, device: ToshibaAcDevice, identity: UnitIdentity) -> None:
         """Take the model of a unit, and tell Home Assistant if it is another one."""
@@ -323,41 +336,28 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         It takes a request for each unit, so this asks for a few at a time, and then
         not again for a month, or for a day if there was no answer.
         """
-        saved = dict(self._guard.cached("identities", self._consumer_id) or {})
         now = time.time()
         due = [
-            device
+            (again, device)
             for device in devices
-            if device.details.identity == UnitIdentity()
+            if device.details.identity.indoor_model is None
             and isinstance(device.ac_id, str)
-            and not 0
-            < saved.get(device.ac_unique_id, {}).get("again", 0) - now
-            <= IDENTITY_S
+            and not 0 < (again := self._saved_identity(device)[1]) - now <= IDENTITY_S
         ]
         # Those never asked for come first, since one refusal ends this for a week
-        due.sort(key=lambda d: saved.get(d.ac_unique_id, {}).get("again", 0))
-        for device in due[:IDENTITIES_PER_LIST]:
+        due.sort(key=lambda entry: entry[0])
+        for _, device in due[:IDENTITIES_PER_LIST]:
             if not self._api.tells_identity:
                 return
-            known = saved.get(device.ac_unique_id, {}).get("identity")
+            known, _ = self._saved_identity(device)
             # Before the request, so that whatever happens to it, others get their turn
-            saved[device.ac_unique_id] = {
-                "again": now + IDENTITY_RETRY_S,
-                "identity": known,
-            }
-            await self._guard.async_cache("identities", self._consumer_id, saved)
-            identity = await self._api.async_get_identity(device.ac_id)
-            if identity is None:
+            await self._async_save_identity(device, known, IDENTITY_RETRY_S)
+            answer = await self._api.async_get_identity(device.ac_id)
+            if answer is None:
                 continue
-            # An answer that names nothing does not undo an earlier one
-            if identity == UnitIdentity() and known:
-                identity = UnitIdentity(**known)
-            saved[device.ac_unique_id] = {
-                "again": now + IDENTITY_S,
-                "identity": asdict(identity),
-            }
-            await self._guard.async_cache("identities", self._consumer_id, saved)
-            self._set_identity(device, identity)
+            identity = answer.or_else(known)
+            await self._async_save_identity(device, identity, IDENTITY_S)
+            self._set_identity(device, device.details.identity.or_else(identity))
 
     def _build_device(self, unit: UnitInfo) -> ToshibaAcDevice:
         """Return a unit, or raise one of _BAD_DATA_ERRORS."""

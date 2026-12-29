@@ -128,6 +128,15 @@ class UnitIdentity:
             _text(outdoor.get("serial_number")),
         )
 
+    def or_else(self, other: UnitIdentity) -> UnitIdentity:
+        """Return this one, completed with what only the other one tells."""
+        return UnitIdentity(
+            self.indoor_model or other.indoor_model,
+            self.indoor_serial or other.indoor_serial,
+            self.outdoor_model or other.outdoor_model,
+            self.outdoor_serial or other.outdoor_serial,
+        )
+
 
 # ---------------------------
 #   UnitDetails
