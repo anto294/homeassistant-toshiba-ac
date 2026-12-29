@@ -153,8 +153,10 @@ async def test_turning_on_in_a_mode_that_the_unit_lacks_is_refused() -> None:
     """The status in that one command must not leave without its mode."""
     unit = make_unit(UNIT_STATE, merit="0100")
 
-    with pytest.raises(HomeAssistantError, match="COOL"):
+    with pytest.raises(HomeAssistantError) as raised:
         await unit.turn_on_in_mode(ToshibaAcMode.COOL)
+
+    assert_translated(raised.value, "unsupported_mode", unit="Unit", mode="COOL")
 
     unit._send_command.assert_not_awaited()
     assert unit.ac_status is ToshibaAcStatus.OFF
