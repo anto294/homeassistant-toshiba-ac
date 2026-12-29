@@ -170,6 +170,45 @@ def test_a_new_list_updates_the_details(run_in_hass) -> None:
     run_in_hass(scenario)
 
 
+def test_a_fault_turns_the_problem_sensor_on(run_in_hass) -> None:
+    """The code is in the state, so it costs no request."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            problem = "binary_sensor.living_room_problem"
+            state = hass.states.get(problem)
+            assert (state.state, state.attributes["error_code"]) == ("off", None)
+            sent = fake.total
+
+            await fake.publish("CMD_FCU_FROM_AC", {"data": "ff" * 10 + "0f" + "ff" * 8})
+            await wait_until(lambda: hass.states.get(problem).state == "on")
+            assert hass.states.get(problem).attributes["error_code"] == "0F"
+
+            await fake.publish("CMD_FCU_FROM_AC", {"data": "ff" * 10 + "00" + "ff" * 8})
+            await wait_until(lambda: hass.states.get(problem).state == "off")
+            assert fake.total == sent
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_a_unit_that_reports_no_faults_has_no_problem_sensor(run_in_hass) -> None:
+    """An entity that could never change would only look reassuring."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            state = fake.units[0]["ACStateData"]
+            fake.units[0]["ACStateData"] = state[:20] + "ff" + state[22:]
+            entry = await add_entry(hass)
+
+            assert hass.states.get("climate.living_room") is not None
+            assert hass.states.get("binary_sensor.living_room_problem") is None
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_bad_frames_do_not_end_the_channel(run_in_hass) -> None:
     """What the cloud sends must never take the connection down."""
 

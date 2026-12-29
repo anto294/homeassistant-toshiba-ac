@@ -101,6 +101,7 @@ Each unit becomes a device. An entity only exists if the unit has the function.
 | Energy consumption | Sensor | In Wh since the start of the year. Works with the Energy dashboard |
 | Indoor fan speed, indoor coil temperature, compressor frequency, compressor current, discharge temperature | Sensor | Diagnostic, disabled at first. See [Heartbeat values](#heartbeat-values) |
 | Self cleaning | Binary sensor | On while the unit is cleaning itself, which can start when you turn it off after at least 30 minutes in cool or dry, and ends by itself. The climate entity shows off during this time, while the Toshiba app shows on. In the app, a second off stops the cleaning early. `climate.turn_off` sends the same command, but this has not been tried on a real unit |
+| Problem | Binary sensor | Diagnostic. On when the unit reports a fault, with its code in the `error_code` attribute. See [Problem codes](#problem-codes) |
 | Outdoor unit silent mode | Select | Off, Silent 1, Silent 2 |
 | Fireplace mode | Select | Off, Fireplace 1, Fireplace 2 |
 | 8 °C mode | Switch | Frost protection, with a target of 5 to 13 °C, or to 16 °C on model 3 units. Turning it on sets the target to 8 °C. Turning it off goes back to the target from before Home Assistant turned it on, or to 20 °C if that is not known, such as after a restart or when it was turned on in the app |
@@ -110,6 +111,35 @@ Each unit becomes a device. An entity only exists if the unit has the function.
 | Wireless LED | Switch | Configuration entity, also works while the unit is off |
 
 Outside the 8 °C mode, the target temperature goes from 17 to 30 °C, in whole degrees. Except for the wireless LED, switches and selects are unavailable when they do not apply, such as while the unit is off or in a mode that does not allow them. So on a unit that is off, most of them are unavailable, which is normal. Which functions a unit has comes from the data that Toshiba reports for it.
+
+### Problem codes
+
+The problem sensor turns on when a unit reports a fault, and its `error_code` attribute holds the code that the Toshiba app and the remote show. These are the codes of home units, as the app describes them:
+
+| Code | Fault |
+|---|---|
+| 01 | Communication |
+| 02 | Outdoor unit |
+| 03 | Another fault, including the compressor |
+| 04 | Signal between the indoor and the outdoor unit |
+| 07 | Compressor case thermostat |
+| 0C | Room temperature sensor |
+| 0D, 0F | Sensors of the indoor heat exchanger |
+| 11 | Indoor fan motor |
+| 12 | Indoor circuit board |
+| 14, 16 | Inverter |
+| 17 | Current sensor |
+| 18 | Sensor of the outdoor heat exchanger or of the suction pipe |
+| 19 | Sensor of the discharge pipe |
+| 1A | Outdoor fan motor |
+| 1B | Outdoor temperature sensor |
+| 1C | Compressor system, or another fault |
+| 1D | Compressor that does not turn |
+| 1E | Discharge pipe too hot |
+| 1F | Compressor failure |
+| 21 | High pressure |
+
+A commercial unit shows a letter and a number, such as E01 or P19, which its service manual explains. The sensor exists only on units that report whether they have a fault. For what to do about a code, ask a Toshiba service partner.
 
 ### Heartbeat values
 

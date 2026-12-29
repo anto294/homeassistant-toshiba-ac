@@ -61,6 +61,8 @@ class ToshibaAcFcuState:
     NONE_VAL = 0xFF
     NONE_VAL_HALF = 0x0F
     NONE_VAL_SIGNED = -1
+    # What a unit without a fault reports as its fault code
+    NO_FAULT = frozenset({0x00, 0xFE})
     ENCODING_STRUCT = struct.Struct("BBbBBBBBBbbBBBBBBBBB")
 
     class AcTemperature:
@@ -535,6 +537,7 @@ class ToshibaAcFcuState:
         self._ac_air_pure_ion = ToshibaAcFcuState.NONE_VAL
         self._ac_indoor_temperature = ToshibaAcFcuState.NONE_VAL_SIGNED
         self._ac_outdoor_temperature = ToshibaAcFcuState.NONE_VAL_SIGNED
+        self._ac_fault = ToshibaAcFcuState.NONE_VAL
         self._ac_self_cleaning = ToshibaAcFcuState.NONE_VAL
         self._ac_wireless_led = ToshibaAcFcuState.NONE_VAL
 
@@ -551,7 +554,7 @@ class ToshibaAcFcuState:
             self._ac_air_pure_ion,
             self._ac_indoor_temperature,
             self._ac_outdoor_temperature,
-            ToshibaAcFcuState.NONE_VAL,
+            self._ac_fault,
             ToshibaAcFcuState.NONE_VAL,
             ToshibaAcFcuState.NONE_VAL,
             ToshibaAcFcuState.NONE_VAL,
@@ -583,7 +586,7 @@ class ToshibaAcFcuState:
             self._ac_air_pure_ion,
             self._ac_indoor_temperature,
             self._ac_outdoor_temperature,
-            _,
+            self._ac_fault,
             _,
             _,
             _,
@@ -625,6 +628,11 @@ class ToshibaAcFcuState:
             ]:
                 setattr(self, enum_state, updated_state)
                 changed = True
+
+        # Not among the values above, because 0f is the code of a fault
+        if state_update._ac_fault not in (ToshibaAcFcuState.NONE_VAL, self._ac_fault):
+            self._ac_fault = state_update._ac_fault
+            changed = True
 
         if state_update._ac_self_cleaning != ToshibaAcFcuState.NONE_VAL:
             merged = ToshibaAcFcuState.AcSelfCleaning.merged(
@@ -770,6 +778,13 @@ class ToshibaAcFcuState:
     @ac_outdoor_temperature.setter
     def ac_outdoor_temperature(self, val: t.Optional[int]) -> None:
         self._ac_outdoor_temperature = ToshibaAcFcuState.AcTemperature.to_raw(val)
+
+    @property
+    def ac_fault(self) -> t.Optional[int]:
+        """Return the fault code, 0 without a fault, or None if none was reported."""
+        if self._ac_fault == ToshibaAcFcuState.NONE_VAL:
+            return None
+        return 0 if self._ac_fault in ToshibaAcFcuState.NO_FAULT else self._ac_fault
 
     @property
     def ac_self_cleaning(self) -> ToshibaAcSelfCleaning:

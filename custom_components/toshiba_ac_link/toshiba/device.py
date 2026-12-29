@@ -64,6 +64,9 @@ TARGET_LEAVING_8C = 20
 COMMERCIAL_LIMITS = (18, 29)
 COMMERCIAL_TARGET_LEAVING_8C = 18
 
+# A commercial unit shows its fault as a letter and a number: 41 is E01, and 61 is F01
+COMMERCIAL_FAULT_LETTERS = "EFHJLP"
+
 
 # ---------------------------
 #   ToshibaAcCallback
@@ -507,6 +510,21 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
     def ac_outdoor_temperature(self) -> int | None:
         """Return the outdoor temperature."""
         return self.fcu_state.ac_outdoor_temperature
+
+    @property
+    def reports_faults(self) -> bool:
+        """Return whether the unit tells if it has a fault."""
+        return self.fcu_state.ac_fault is not None
+
+    @property
+    def fault_code(self) -> str | None:
+        """Return the fault as the Toshiba app and the remote show it, or None."""
+        fault = self.fcu_state.ac_fault
+        if not fault:
+            return None
+        if self._is_commercial and fault >= 0x40:
+            return f"{COMMERCIAL_FAULT_LETTERS[(fault >> 5) - 2]}{fault & 0x1F:02}"
+        return f"{fault:02X}"
 
     @property
     def ac_self_cleaning(self) -> ToshibaAcSelfCleaning:

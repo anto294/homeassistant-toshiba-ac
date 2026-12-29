@@ -228,6 +228,31 @@ async def test_ending_the_self_cleaning_keeps_the_strong_defrost(
     assert unit.ac_self_cleaning is ToshibaAcSelfCleaning.OFF
 
 
+@pytest.mark.parametrize(
+    ("model", "byte", "code"),
+    [
+        ("2", "fe", None),
+        ("2", "ff", None),
+        ("2", "0d", "0D"),
+        ("3", "1c", "1C"),
+        ("5", "41", "E01"),
+        ("6", "52", "E18"),
+        ("7", "f3", "P19"),
+        ("5", "0c", "0C"),
+    ],
+)
+async def test_a_fault_code_reads_as_on_the_remote(model, byte, code) -> None:
+    """The commercial units show a letter and a decimal number."""
+    unit = make_unit(RUNNING_STATE[:20] + byte + RUNNING_STATE[22:], model=model)
+
+    assert unit.fault_code == code
+    assert unit.reports_faults is (byte != "ff")
+
+    # A command must not send it back
+    await unit.set_ac_fan_mode(ToshibaAcFanMode.LOW)
+    assert unit._send_command.await_args.args[1][20:22] == "ff"
+
+
 async def test_the_led_of_a_unit_without_one_is_left_alone() -> None:
     """The merit string does not list the LED: a unit that has one reports it."""
     unit = make_unit("3042124131640010171bfe0b00001000ff0000")

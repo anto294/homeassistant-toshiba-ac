@@ -245,6 +245,26 @@ def test_a_defrost_command_leaves_the_self_cleaning_alone() -> None:
     assert state.ac_self_cleaning is ToshibaAcSelfCleaning.OFF
 
 
+def fault_byte(value: int) -> str:
+    """Return a state in which only the fault code is set."""
+    return "ff" * 10 + f"{value:02x}" + "ff" * 8
+
+
+@pytest.mark.parametrize(
+    ("byte", "fault"),
+    [(0xFF, None), (0xFE, 0), (0x00, 0), (0x0F, 0x0F), (0x1C, 0x1C)],
+)
+def test_the_fault_code(byte, fault) -> None:
+    """A unit without a fault reports 00 or fe, and a partial state ff."""
+    state = ToshibaAcFcuState.from_hex_state(fault_byte(0x00))
+
+    assert ToshibaAcFcuState.from_hex_state(fault_byte(byte)).ac_fault == fault
+    assert state.update(fault_byte(byte)) is (byte not in (0x00, 0xFF))
+    assert state.ac_fault == (fault or 0)
+    # A restart reads the state that this wrote
+    assert ToshibaAcFcuState.from_hex_state(state.encode()).ac_fault == state.ac_fault
+
+
 def test_a_state_can_be_described_for_the_log() -> None:
     """The text names the values."""
     text = str(ToshibaAcFcuState.from_hex_state(RUNNING_STATE))

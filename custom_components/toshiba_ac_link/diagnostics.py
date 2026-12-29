@@ -89,6 +89,7 @@ async def async_get_config_entry_diagnostics(
                 "ac_self_cleaning": (
                     device.ac_self_cleaning.name if device.ac_self_cleaning else None
                 ),
+                "fault_code": device.fault_code,
                 "supported_features": {
                     "ac_mode": (
                         [m.name for m in device.supported.ac_mode]

@@ -10,8 +10,8 @@ the NONE that an unknown mode byte decodes to, the merit bits for H.DA and for
 independent vanes are read, and commercial units (models 5 to 7) have rules of their
 own. In fcu_state.py, an unknown byte is
 logged once per field and value, per run, the defrost bits of the self cleaning byte
-are read apart from the cleaning, and the swing bytes 61 to 65 are fixed horizontal
-positions.
+are read apart from the cleaning, the swing bytes 61 to 65 are fixed horizontal
+positions, and the fault code is read.
 
 device.py is based on the library's device/__init__.py, with its transport
 replaced, turn_on_in_mode added, and per-axis swing commands kept when the merit string
