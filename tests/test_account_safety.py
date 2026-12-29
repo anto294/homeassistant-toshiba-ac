@@ -904,7 +904,60 @@ def test_an_extra_is_tried_again_after_a_week(run_in_hass) -> None:
             refused[path] -= 120
             await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 2
+
+            # A clock that was far ahead when it was saved must not end it for longer
+            refused[path] = time.time() + 2 * guard_module.REFUSED_S
+            await entry.runtime_data._async_refresh()
+            assert fake.requests["online"] == 3
             await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_an_account_without_units_asks_for_no_extras(run_in_hass) -> None:
+    """There is nothing to ask about, and Toshiba could refuse an empty question."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units = []
+            entry = await add_entry(hass)
+            assert entry.state is ConfigEntryState.LOADED
+            await entry.runtime_data._async_refresh()
+            assert fake.requests == {"login": 1, "mapping": 2, "channel": 1}
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_what_toshiba_refused_survives_a_crash(run_in_hass) -> None:
+    """Nothing saves it at the end then, so it is saved as soon as it is known."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async def after_a_crash() -> guard_module.ToshibaGuard:
+            """Return a guard that only knows what is on disk a moment later."""
+            await asyncio.sleep(0.05)
+            guard = guard_module.ToshibaGuard(hass)
+            await guard.async_load()
+            return guard
+
+        with patch.object(guard_module, "SAVE_SOON_S", 0):
+            guard = await guard_module.async_get_guard(hass)
+            guard.refuse("account", "/refused")
+            assert (await after_a_crash()).is_refused("account", "/refused")
+
+            for failure, failures in (
+                ("HTTP 500", {"/failing": {"count": 1, "last": "HTTP 500"}}),
+                (None, {}),
+            ):
+                guard.record_extra("account", "/failing", failure)
+                shown = (await after_a_crash()).diagnostics("account")
+                assert shown["extra_failures"] == failures
+
+            guard.reject_token("token")
+            assert (await after_a_crash()).is_token_rejected("token")
+            guard.record_block()
+            with pytest.raises(ToshibaBlockedError):
+                await (await after_a_crash()).async_before_request()
 
     run_in_hass(scenario)
 
