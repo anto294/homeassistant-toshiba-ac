@@ -47,12 +47,14 @@ sequenceDiagram
     opt no list of units from the last 15 minutes
         HA->>REST: GET /api/AC/GetConsumerACMapping
         REST-->>HA: units, with the state of each
-        HA->>REST: POST /api/AC/GetAllDeviceState
-        REST-->>HA: which units are connected
     end
     HA->>REST: POST /api/RealTime/GetWebPubSubToken
     REST-->>HA: Url, ExpiresAt, Groups
     HA->>WPS: WebSocket, subprotocol json.webpubsub.azure.v1
+    opt the list is new
+        HA->>REST: POST /api/AC/GetAllDeviceState
+        REST-->>HA: which units are connected
+    end
     AC-->>WPS: state and heartbeats
     WPS-->>HA: CMD_FCU_FROM_AC, CMD_HEARTBEAT
 
@@ -72,7 +74,7 @@ sequenceDiagram
 | `/api/IoTHub/SendCommand` | POST | Once per command |
 | `/api/AC/GetGroupACEnergyConsumption` | POST | At most hourly, only if a unit reports energy |
 | `/api/AC/GetCurrentACState` | GET | An extra, once a month for each unit, for its model and serial number, unless the list tells them. At most 5 after each list of units |
-| `/api/AC/GetAllDeviceState` | POST | An extra, right after each list of units, to tell which units are connected to Toshiba. One request covers all |
+| `/api/AC/GetAllDeviceState` | POST | An extra, after each new list of units, to tell which units are connected to Toshiba. One request covers all |
 
 All requests carry a `Device-ID` header, from the device id in the entry, and an empty
 `User-Agent`. The client never repeats a request: a failure waits for the next turn.
@@ -86,8 +88,8 @@ commands on one real unit of model 2. The command endpoint was found through
 `Status`, `FailedTargetIds` and `UnauthorizedTargetIds`, and the unit's echo carries the
 `messageId` of the command.
 
-An extra is a request that nothing depends on. The endpoint that tells which units are
-connected was found through
+An extra is a request that nothing depends on. A start asks for them last, and waits at
+most 10 seconds. The endpoint that tells which units are connected was found through
 [`marcel2215/homebridge-toshiba-plugin`](https://github.com/marcel2215/homebridge-toshiba-plugin),
 and the app 6.13.0 makes the same request. The one for the model of a unit comes from
 [`KaSroka/Toshiba-AC-control`](https://github.com/KaSroka/Toshiba-AC-control). Neither was

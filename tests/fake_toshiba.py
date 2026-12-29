@@ -65,6 +65,7 @@ class FakeToshiba:
         self.raw_answers: dict[str, str] = {}
         self.echo_commands = False
         self.offline: set[str] = set()
+        self.online_delay_s: float = 0
         self.identities: dict[str, dict[str, Any]] = {}
         self.base_url = ""
 
@@ -134,6 +135,7 @@ class FakeToshiba:
 
     async def online(self, request: web.Request) -> web.Response:
         """Tell which of the given units are connected."""
+        await asyncio.sleep(self.online_delay_s)
         return self._refusal("online") or self._answer(
             [
                 {

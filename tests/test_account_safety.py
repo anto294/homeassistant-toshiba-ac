@@ -116,6 +116,28 @@ def test_a_list_saved_by_an_older_version_is_asked_for_once_more(run_in_hass) ->
     run_in_hass(scenario)
 
 
+def test_a_slow_extra_does_not_hold_up_the_start(run_in_hass) -> None:
+    """Nothing depends on it, and the next list asks for it again."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.online_delay_s = 5
+            with patch(f"{MANAGER}.EXTRAS_WAIT_S", 0.1):
+                started = time.monotonic()
+                entry = await add_entry(hass)
+                assert time.monotonic() - started < 3
+            assert entry.state is ConfigEntryState.LOADED
+            assert hass.states.get("climate.living_room").state == "off"
+            assert hass.states.get(ONLINE).state == "unknown"
+
+            fake.online_delay_s = 0
+            await entry.runtime_data._async_refresh()
+            assert hass.states.get(ONLINE).state == "on"
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
 def test_a_start_from_the_saved_list_catches_up_later(run_in_hass) -> None:
     """The saved list misses commands and pushes, so one request corrects it."""
 

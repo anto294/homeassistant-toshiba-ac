@@ -53,6 +53,9 @@ IDENTITIES_PER_LIST = 5
 
 FIRST_CONNECTION_WAIT_S = 10
 
+# How long the extras can hold up a start. The next list asks for what is missing.
+EXTRAS_WAIT_S = 10
+
 # Toshiba can accept a command that the unit never applies. An echo normally arrives
 # within a second, but changes from the app were seen to take 100 seconds
 ECHO_WAIT_S = 2 * 60
@@ -125,11 +128,12 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         # Last, so that a refusal cannot cost the start what it needs
         if is_new_list:
             try:
-                await self._async_update_extras()
+                async with asyncio.timeout(EXTRAS_WAIT_S):
+                    await self._async_update_extras()
             except ToshibaBlockedError as ex:
                 _LOGGER.warning("Toshiba asked to slow down: %s", ex)
-            except ToshibaError as ex:
-                _LOGGER.debug("Going on without the extras: %s", ex)
+            except (TimeoutError, ToshibaError) as ex:
+                _LOGGER.debug("Going on without the extras: %s", type(ex).__name__)
 
     def _start_task(self, coroutine: Any, name: str) -> None:
         """Run a loop for as long as the account is loaded."""
