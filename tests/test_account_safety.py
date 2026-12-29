@@ -616,7 +616,9 @@ def test_a_command_that_waits_behind_a_block_is_not_sent(run_in_hass, name) -> N
     run_in_hass(scenario)
 
 
-@pytest.mark.parametrize(("status", "name"), [(429, "online"), (401, "mapping")])
+@pytest.mark.parametrize(
+    ("status", "name"), [(429, "online"), (200, "online"), (401, "mapping")]
+)
 def test_a_refusal_holds_when_its_task_is_cancelled(run_in_hass, status, name) -> None:
     """Home Assistant can stop between the answer and what follows it."""
 
@@ -624,6 +626,7 @@ def test_a_refusal_holds_when_its_task_is_cancelled(run_in_hass, status, name) -
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             fake.statuses[name] = status
+            fake.bodies[name] = UNSUCCESSFUL
             guard = await guard_module.async_get_guard(hass)
             with patch(f"{API}.REQUEST_SPACING_S", 60):
                 refresh = asyncio.create_task(
@@ -637,15 +640,21 @@ def test_a_refusal_holds_when_its_task_is_cancelled(run_in_hass, status, name) -
                     lambda: bool(
                         guard._data.get("block_count")
                         or guard._data.get("rejected_tokens")
+                        or guard._data.get("refused")
                     )
                 )
                 refresh.cancel()
             await unload(hass, entry)
-            sent = fake.total
+            sent = fake.total - fake.requests["channel"]
 
             for _ in range(3):
                 await restart(hass, entry)
-            assert fake.total == sent
+                if status == 200:
+                    await entry.runtime_data._async_refresh()
+            if status == 200:
+                assert fake.requests["online"] == before + 1
+            else:
+                assert fake.total - fake.requests["channel"] == sent
 
     run_in_hass(scenario)
 

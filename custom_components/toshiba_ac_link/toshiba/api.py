@@ -216,6 +216,21 @@ def _rate_limit_wait(
 
 
 # ---------------------------
+#   _is_refused
+# ---------------------------
+def _is_refused(status: int, text: str) -> bool:
+    """Return whether an answer refuses what was asked, rather than failing at it."""
+    if status != 200:
+        # Toshiba's own failures, from 500, can pass
+        return 400 <= status < 500
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(body, dict) and not body.get("IsSuccess")
+
+
+# ---------------------------
 #   _parse_body
 # ---------------------------
 def _parse_body(path: str, text: str) -> dict[str, Any]:
@@ -356,16 +371,15 @@ class ToshibaApi:
             # the next request nor a cancelled task can miss it
             blocked, asked = _rate_limit_wait(status, text, retry_after)
             wait = self._guard.record_block(asked) if blocked else 0
-            # Toshiba's own failures, from 500, can pass
             if extra and blocked:
                 # The other extra could lead to the next block
                 for extra_path in EXTRA_PATHS:
                     self._guard.refuse(account, extra_path)
-            elif extra and 400 <= status < 500:
+            elif extra and _is_refused(status, text):
                 self._guard.refuse(account, path)
             elif status == 401 and not blocked:
                 self._guard.reject_token(self._login.access_token)
-            if status != 200 or blocked:
+            if blocked or _is_refused(status, text):
                 await self._guard.async_save_now()
             await asyncio.sleep(REQUEST_SPACING_S)
 
@@ -378,9 +392,6 @@ class ToshibaApi:
 
         body = _parse_body(path, text)
         if not body.get("IsSuccess"):
-            if extra:
-                self._guard.refuse(account, path)
-                await self._guard.async_save_now()
             raise ToshibaConnectionError(f"{path}: {body.get('StatusCode')}")
         await self._guard.async_record_success()
         return body.get("ResObj")
