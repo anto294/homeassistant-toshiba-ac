@@ -422,6 +422,14 @@ def test_a_model_that_is_learned_later_updates_the_device(run_in_hass, caplog) -
             assert the_device(hass).model == "RAS-B10N4KVSG-E"
             assert fake.requests["unit"] == 1
 
+            # An answer that names nothing does not undo it
+            del fake.identities["ac-id"]
+            guard = await guard_module.async_get_guard(hass)
+            guard.cached("identities", fake.consumer_id)[UNIT_ID]["again"] = 1
+            await entry.runtime_data._async_refresh()
+            assert fake.requests["unit"] == 2
+            assert the_device(hass).model == "RAS-B10N4KVSG-E"
+
             # A list that starts to tell it goes first
             fake.units[0]["Fcu"] = {"model_name": "RAS-B13N4KVSG-E"}
             await entry.runtime_data._async_refresh()

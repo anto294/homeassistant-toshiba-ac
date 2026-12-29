@@ -291,13 +291,17 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             }
             await self._guard.async_cache("identities", self._consumer_id, saved)
             identity = await self._api.async_get_identity(device.ac_id)
-            if identity is not None:
-                saved[device.ac_unique_id] = {
-                    "again": now + IDENTITY_S,
-                    "identity": asdict(identity),
-                }
-                await self._guard.async_cache("identities", self._consumer_id, saved)
-                self._set_identity(device, identity)
+            if identity is None:
+                continue
+            # An answer that names nothing does not undo an earlier one
+            if identity == UnitIdentity() and known:
+                identity = UnitIdentity(**known)
+            saved[device.ac_unique_id] = {
+                "again": now + IDENTITY_S,
+                "identity": asdict(identity),
+            }
+            await self._guard.async_cache("identities", self._consumer_id, saved)
+            self._set_identity(device, identity)
 
     async def _async_set_online(self, online: dict[str, bool]) -> None:
         """Hand this to the units, None to those that it does not name."""
