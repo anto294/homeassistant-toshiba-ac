@@ -490,7 +490,7 @@ def test_a_refused_extra_is_asked_for_once_and_costs_nothing_else(
 
 @pytest.mark.parametrize("status", [403, 429])
 def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
-    run_in_hass, status
+    run_in_hass, caplog, status
 ) -> None:
     """The block holds for everything, and must not come back with each list."""
 
@@ -499,6 +499,11 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
             fake.statuses["online"] = status
             with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
                 entry = await add_entry(hass)
+                # The start has what it needs, since it asked for that before
+                assert entry.runtime_data.connected
+                assert hass.states.get("climate.living_room").state == "off"
+                # Commands wait now, and the log says why
+                assert "Toshiba asked to slow down" in caplog.text
                 sent = fake.total
                 for _ in range(5):
                     await restart(hass, entry)
@@ -515,6 +520,40 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
                     guard = await guard_module.async_get_guard(hass)
                     assert guard._data["block_count"] == 0
                     await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_a_refusal_is_on_disk_at_once(run_in_hass) -> None:
+    """A crash right after it must not lead to another request."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        guard = await guard_module.async_get_guard(hass)
+        await guard.async_refuse("/extra")
+
+        hass.data.pop(guard_module._DATA_GUARD)
+        guard = await guard_module.async_get_guard(hass)
+        assert guard.is_refused("/extra")
+        assert not guard.is_refused("/other")
+
+    run_in_hass(scenario)
+
+
+def test_a_token_rejected_by_the_channel_ends_the_start_without_extras(
+    run_in_hass,
+) -> None:
+    """The channel comes first, so the extras find out before they ask."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["channel"] = 401
+            with patch(f"{MANAGER}.FIRST_CONNECTION_WAIT_S", 0.2):
+                entry = await add_entry(hass)
+
+            assert fake.requests == {"login": 1, "mapping": 1, "channel": 1}
+            (flow,) = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+            assert flow["context"]["source"] == "reauth"
+            await unload(hass, entry)
 
     run_in_hass(scenario)
 

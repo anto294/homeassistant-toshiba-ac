@@ -107,7 +107,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
     async def connect(self) -> None:
         """Load the units, and open the channel. Raises what setup has to react to."""
         self._api.check_token()
-        await self._async_load_units()
+        is_new_list = await self._async_load_units()
         self._start_task(self._async_run_realtime(), "realtime")
         self._start_task(self._async_refresh_loop(), "refresh")
         if any(device.supported.ac_energy_report for device in self.devices):
@@ -118,6 +118,14 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
                 await self._first_connection.wait()
         except TimeoutError:
             _LOGGER.debug("The realtime channel is not connected yet")
+        # Last, so that a refusal cannot cost the start what it needs
+        if is_new_list:
+            try:
+                await self._async_update_extras()
+            except ToshibaBlockedError as ex:
+                _LOGGER.warning("Toshiba asked to slow down: %s", ex)
+            except ToshibaError as ex:
+                _LOGGER.debug("Going on without the extras: %s", ex)
 
     def _start_task(self, coroutine: Any, name: str) -> None:
         """Run a loop for as long as the account is loaded."""
@@ -153,8 +161,11 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Return whether the realtime channel is open."""
         return self._realtime.connected
 
-    async def _async_load_units(self) -> None:
-        """Build the units, from a recent answer if a restart left one."""
+    async def _async_load_units(self) -> bool:
+        """Build the units, from a recent answer if a restart left one.
+
+        Return whether the list is new, which the extras need.
+        """
         cached = self._guard.cached("units", self._consumer_id)
         if cached and not 0 <= time.time() - cached["at"] < UNITS_CACHE_S:
             cached = None
@@ -191,11 +202,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         if cached:
             # The next list corrects this too
             await self._async_set_online(cached.get("online", {}))
-            return
-        try:
-            await self._async_update_extras()
-        except ToshibaBlockedError as ex:
-            _LOGGER.warning("Toshiba asked to slow down: %s", ex)
+        return not cached
 
     @property
     def tells_online(self) -> bool:
