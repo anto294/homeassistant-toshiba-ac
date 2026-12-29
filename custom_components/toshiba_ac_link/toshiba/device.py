@@ -280,7 +280,15 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             state.ac_power_selection = ToshibaAcPowerSelection.NONE
         if future.ac_merit_b not in supported.ac_merit_b:
             state.ac_merit_b = ToshibaAcMeritB.OFF
-        if future.ac_merit_a not in supported.ac_merit_a:
+        # A unit can be in an 8 °C mode that is not offered here, and must stay in it. But
+        # a commercial unit then only shows targets for the room, and one of those ends it.
+        stays_in_8c = (
+            self.in_8c_mode
+            and future.ac_mode == ToshibaAcMode.HEAT
+            and state.ac_merit_a == ToshibaAcMeritA.NONE
+            and not (self._is_commercial and state.ac_temperature is not None)
+        )
+        if future.ac_merit_a not in supported.ac_merit_a and not stays_in_8c:
             state.ac_merit_a = ToshibaAcMeritA.OFF
         if future.ac_air_pure_ion not in supported.ac_air_pure_ion:
             state.ac_air_pure_ion = ToshibaAcAirPureIon.NONE
@@ -314,11 +322,12 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
                 },
             )
         # 8 °C mode that the unit still reports in another mode must not come back with
-        # the next change to heat
+        # a change to heat
         if (
-            state.ac_merit_a == ToshibaAcMeritA.NONE
+            state.ac_mode == ToshibaAcMode.HEAT
+            and state.ac_merit_a == ToshibaAcMeritA.NONE
+            and self.ac_mode != ToshibaAcMode.HEAT
             and self.ac_merit_a == ToshibaAcMeritA.HEATING_8C
-            and not self.in_8c_mode
         ):
             state.ac_merit_a = ToshibaAcMeritA.OFF
         future = ToshibaAcFcuState.from_hex_state(self.fcu_state.encode())

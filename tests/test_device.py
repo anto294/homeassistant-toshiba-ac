@@ -770,6 +770,56 @@ async def test_8c_mode_means_nothing_outside_heat(setter, value) -> None:
     assert (unit.ac_temperature, unit.in_8c_mode) == (26, False)
 
 
+@pytest.mark.parametrize(
+    ("state", "merit", "model"),
+    [
+        # Commercial, with the bit for it, but no target of its own in the list
+        ("3043084131640410171bfe0b00001002000000", "0100", "5"),
+        # A home unit without the bit for it
+        (IN_8C, "0000", "2"),
+        # A mode that nothing here knows
+        ("3046184131640410171bfe0b00001002000000", "2c00", "2"),
+    ],
+)
+async def test_a_command_about_something_else_leaves_8c_mode_alone(
+    state, merit, model
+) -> None:
+    """Ending the frost protection would heat an empty house, or let it freeze."""
+    unit = make_unit(state, merit, model)
+    before = unit.ac_temperature
+    assert unit.ac_merit_a is ToshibaAcMeritA.HEATING_8C
+
+    await unit.set_ac_fan_mode(ToshibaAcFanMode.LOW)
+
+    sent = sent_state(unit)
+    assert sent.ac_merit_a is ToshibaAcMeritA.NONE
+    assert sent.ac_temperature is None
+    assert unit.ac_merit_a is ToshibaAcMeritA.HEATING_8C
+    assert unit.ac_temperature == before
+
+
+@pytest.mark.parametrize(
+    ("state", "model", "target", "merit", "sent"),
+    [
+        ("3043084131640410171bfe0b00001002000000", "5", 22, ToshibaAcMeritA.OFF, 22),
+        (IN_8C, "2", 10, ToshibaAcMeritA.NONE, 26),
+    ],
+)
+async def test_a_target_in_an_8c_mode_that_is_not_offered(
+    state, model, target, merit, sent
+) -> None:
+    """A commercial unit shows the limits of the room, and a home unit those of 8 °C."""
+    unit = make_unit(state, "0000", model)
+
+    await unit.set_ac_temperature(target)
+
+    assert (sent_state(unit).ac_merit_a, sent_state(unit).ac_temperature) == (
+        merit,
+        sent,
+    )
+    assert unit.ac_temperature == target
+
+
 ENTERED_IN_THE_APP = "ffffffffffff04" + "ff" * 12
 LEFT_IN_THE_APP = "ffffffffffff00" + "ff" * 12
 
