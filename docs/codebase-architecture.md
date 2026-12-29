@@ -91,9 +91,14 @@ The texts about faults in the app 6.13.0 name the sensors TC, TCj, TD, TS and TE
 confirms `fcuTcTemp` and `cduTdTemp`, and tells what the last two are. The app ignores `CMD_HEARTBEAT`, so it says nothing about the
 scale of the fan speed or the unit of the current.
 
-Measured on 5 model 2 units that were off: every heartbeat held all twelve fields,
-with no data in each of the ten besides `iTemp` and `oTemp`, and each unit sent one
-about every 15 minutes. What a running unit sends is still unmeasured.
+Measured on 5 model 2 units that were off, and on one of them while it was heating:
+every heartbeat held all twelve fields, with no data in each of the ten besides `iTemp`
+and `oTemp`, and each unit sent one about every 15 minutes. For the unit that was
+heating, this comes from one raw heartbeat, seven minutes after it was turned on, and
+from the history of the sensors of the first five fields, which stayed unknown through
+two earlier heating runs, of two and three hours. So on these units the sensors have no
+value, at least while off or heating. Cooling is still unmeasured, and so is what other
+models send.
 
 The others (`fcuTcjTemp`, `cduFanRpm`, `cduPmvPulse`) only
 reach the diagnostics. The device keeps the last heartbeat until the channel is lost,
