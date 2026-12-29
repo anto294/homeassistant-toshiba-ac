@@ -335,6 +335,8 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
                 )
             elif leaving_8c:
                 state.ac_temperature = self._target_after_8c(future.ac_mode)
+            elif not in_8c and state.ac_mode in TARGET_MODES:
+                state.ac_temperature = self._target_for_new_mode(state.ac_mode)
         target_before_8c = self.ac_temperature if entering_8c else None
 
         # In 8 °C mode the wire value is 16 degrees above the setpoint
@@ -408,6 +410,14 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         low, high = self._commercial_limits_in(mode)
         target = self._target_before_8c or COMMERCIAL_TARGET_LEAVING_8C
         return min(max(target, low), high)
+
+    def _target_for_new_mode(self, mode: ToshibaAcMode) -> int | None:
+        """Return the setpoint that a mode needs, or None if the one there can stay."""
+        target = self.ac_temperature
+        if not self._is_commercial or target is None:
+            return None
+        low, high = self._commercial_limits_in(mode)
+        return None if low <= target <= high else min(max(target, low), high)
 
     def _commercial_limits_in(self, mode: ToshibaAcMode) -> tuple[int, int]:
         """Return the limits of the setpoint of a commercial unit in a mode."""

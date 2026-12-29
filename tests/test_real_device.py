@@ -523,6 +523,15 @@ def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
                 attributes = hass.states.get(CLIMATE).attributes
                 assert (attributes["min_temp"], attributes["max_temp"]) == (16, 30)
 
+            # A mode on its own takes a target along only if it needs another one
+            for mode, frame in (
+                (ToshibaAcMode.COOL, "421d"),
+                (ToshibaAcMode.AUTO, "41ff"),
+            ):
+                await unit.set_ac_mode(mode)
+                assert fake.commands[-1]["payload"]["data"][2:6] == frame
+            await unit.set_ac_mode(ToshibaAcMode.HEAT)
+
             # Another mode ends the frost protection too, with a target that it allows
             await unit.set_ac_temperature(16)
             await unit.set_ac_merit_a(ToshibaAcMeritA.HEATING_8C)
