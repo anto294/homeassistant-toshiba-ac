@@ -141,7 +141,7 @@ has 28 bytes, 22 in the app 6.12.2, and a unit can send fewer. The client reads 
 |------|-------|-------|
 | 0 to 7 | Status, mode, target, fan, swing, power selection, merits, air purifier | The merits share byte 6: B in the high half, A in the low one |
 | 8, 9 | Indoor and outdoor temperature | |
-| 10 | Fault code | `00` and `fe` mean none |
+| 10 | Fault code | `00` and `fe` mean none, and so does `ff` in a whole state, as the list holds |
 | 11 to 13, 17, 18 | Timer: kind, hours and minutes, and the UTC time it was set | Not used here |
 | 14 | Self cleaning and defrost | Bits: `10` with data about the cleaning, `08` cleaning, `01` strong defrost, `02` defrost on demand |
 | 15, 16 | Wireless LED, schedule | The schedule is not used here |

@@ -430,11 +430,11 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             self._start_short_task(device.handle_cmd_heartbeat(payload))
 
     async def _async_update_device(
-        self, device: ToshibaAcDevice, hex_state: str
+        self, device: ToshibaAcDevice, hex_state: str, *, is_whole: bool = False
     ) -> None:
         """Merge a state. A value that cannot be decoded must not end the channel."""
         try:
-            await device.async_update_state(hex_state)
+            await device.async_update_state(hex_state, is_whole=is_whole)
         except _BAD_DATA_ERRORS as ex:
             _LOGGER.debug("Ignoring a state of %s: %s", device.name, ex)
 
@@ -541,7 +541,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         for unit in units:
             if device := self._devices.get(unit.ac_unique_id):
                 self._listed.append(device)
-                await self._async_update_device(device, unit.state)
+                await self._async_update_device(device, unit.state, is_whole=True)
                 await device.async_update_details(unit.details)
         self._apply_identities()
         removed = self._units_gone_twice(units, skipped)

@@ -289,6 +289,15 @@ def test_the_fault_code(byte, fault) -> None:
     assert ToshibaAcFcuState.from_hex_state(state.encode()).ac_fault == state.ac_fault
 
 
+@pytest.mark.parametrize(("before", "after"), [(0x0F, 0), (0xFE, 0), (0xFF, None)])
+def test_a_whole_state_without_a_code_ends_a_fault(before, after) -> None:
+    """The app reads it as no fault, and it does not make up that a unit tells one."""
+    state = ToshibaAcFcuState.from_hex_state(fault_byte(before))
+
+    assert state.update(fault_byte(0xFF), is_whole=True) is (before == 0x0F)
+    assert state.ac_fault == after
+
+
 def test_a_state_can_be_described_for_the_log() -> None:
     """The text names the values."""
     text = str(ToshibaAcFcuState.from_hex_state(RUNNING_STATE))

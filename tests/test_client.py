@@ -30,6 +30,7 @@ from .conftest import ACCOUNT
 from .fake_toshiba import (
     RUNNING_STATE,
     UNIT_ID,
+    UNIT_STATE,
     add_real_entry as add_entry,
     make_jwt,
     run_fake_toshiba,
@@ -197,6 +198,17 @@ def test_a_fault_turns_the_problem_sensor_on(run_in_hass) -> None:
             await fake.publish("CMD_FCU_FROM_AC", {"data": "ff" * 10 + "00" + "ff" * 8})
             await wait_until(lambda: hass.states.get(problem).state == "off")
             assert fake.total == sent
+
+            # A push without the code changes nothing, but a list without it ends it
+            await fake.publish("CMD_FCU_FROM_AC", {"data": "ff" * 10 + "0f" + "ff" * 8})
+            await fake.publish("CMD_FCU_FROM_AC", {"data": "3043" + "ff" * 17})
+            await wait_until(
+                lambda: hass.states.get("climate.living_room").state == "heat"
+            )
+            assert hass.states.get(problem).state == "on"
+            fake.units[0]["ACStateData"] = UNIT_STATE[:20] + "ff" + UNIT_STATE[22:]
+            await entry.runtime_data._async_refresh()
+            assert hass.states.get(problem).state == "off"
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

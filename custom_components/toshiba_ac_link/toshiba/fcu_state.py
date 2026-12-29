@@ -601,7 +601,7 @@ class ToshibaAcFcuState:
             *_,
         ) = data
 
-    def update(self, hex_state: str) -> bool:
+    def update(self, hex_state: str, is_whole: bool = False) -> bool:
         state_update = ToshibaAcFcuState.from_hex_state(hex_state)
 
         changed = False
@@ -635,9 +635,13 @@ class ToshibaAcFcuState:
                 setattr(self, enum_state, updated_state)
                 changed = True
 
-        # Not among the values above, because 0f is the code of a fault
-        if state_update._ac_fault not in (ToshibaAcFcuState.NONE_VAL, self._ac_fault):
-            self._ac_fault = state_update._ac_fault
+        # Not among the values above, because 0f is the code of a fault. In a whole state
+        # ff does not mean that the code is unchanged, but that there is none.
+        fault = state_update._ac_fault
+        if is_whole and fault == ToshibaAcFcuState.NONE_VAL and self.ac_fault:
+            fault = 0x00
+        if fault not in (ToshibaAcFcuState.NONE_VAL, self._ac_fault):
+            self._ac_fault = fault
             changed = True
 
         if state_update._ac_self_cleaning != ToshibaAcFcuState.NONE_VAL:
