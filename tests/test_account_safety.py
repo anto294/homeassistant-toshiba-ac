@@ -13,7 +13,6 @@ from unittest.mock import patch
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
 import pytest
 
 from custom_components.toshiba_ac_link.const import DOMAIN
