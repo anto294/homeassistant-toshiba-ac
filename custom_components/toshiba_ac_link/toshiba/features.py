@@ -197,6 +197,9 @@ class ToshibaAcFeatures:
             if merit_bits[5]:
                 s_ac_merit_a.append(ToshibaAcMeritA.HEATING_8C)
 
+            if merit_bits[13]:
+                s_ac_swing_mode.append(ToshibaAcSwingMode.HADA)
+
         if ac_model_id == "3":
             if merit_bits[14]:
                 s_ac_swing_mode.append(ToshibaAcSwingMode.FIXED_1)
@@ -204,10 +207,9 @@ class ToshibaAcFeatures:
                 s_ac_swing_mode.append(ToshibaAcSwingMode.FIXED_3)
                 s_ac_swing_mode.append(ToshibaAcSwingMode.FIXED_4)
                 s_ac_swing_mode.append(ToshibaAcSwingMode.FIXED_5)
-                # H.DA is NOT advertised here: no merit bit distinguishes
-                # H.DA-capable units (Daiseikai 10, 7c03/7c0f/7c1f) from e.g.
-                # Haori (7c02) which reports the same bit 14 without H.DA
-                # hardware. ToshibaAcDevice learns it from observed state.
+                # H.DA has a bit of its own, above, but a Daiseikai 10 was seen with
+                # 7c03, which lacks it. So ToshibaAcDevice also learns it from what a
+                # unit reports. This bit says nothing about it: a Haori has 7c02.
 
             if merit_bits[15]:
                 s_ac_energy_report = True
@@ -224,6 +226,17 @@ class ToshibaAcFeatures:
             s_ac_self_cleaning,
             s_ac_energy_report,
         )
+
+    @staticmethod
+    def declares_independent_vanes(
+        merit_feature_hexstring: str, ac_model_id: str
+    ) -> bool:
+        """Return whether the unit says that its two vanes move apart.
+
+        On the commercial models the same bit means that the unit reports its energy.
+        """
+        merit = int(f"{merit_feature_hexstring:<04.4}", base=16)
+        return ac_model_id == "3" and bool(merit & 0x20)
 
     def for_ac_mode(self, ac_mode: ToshibaAcMode) -> ToshibaAcFeatures:
         # An unknown mode byte decodes to NONE, which disables nothing

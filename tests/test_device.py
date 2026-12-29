@@ -30,6 +30,8 @@ from custom_components.toshiba_ac_link.toshiba.properties import (
     ToshibaAcWirelessLed,
 )
 
+from custom_components.toshiba_ac_link.toshiba.unit_details import UnitDetails
+
 from .conftest import assert_translated
 from .fake_toshiba import RUNNING_STATE, UNIT_STATE
 
@@ -291,6 +293,33 @@ async def test_independent_swing_stays_known_after_a_legacy_report() -> None:
     state = sent_state(unit)
     assert state.ac_vertical_swing_mode is ToshibaAcVerticalSwingMode.FIXED_1
     assert state.uses_independent_swing
+
+
+@pytest.mark.parametrize(
+    ("merit", "model", "adapter", "supported"),
+    [
+        ("7c23", "3", True, True),
+        ("7c23", "3", False, False),
+        ("7c03", "3", True, False),
+        ("2c20", "2", True, False),
+    ],
+)
+async def test_independent_swing_can_be_declared(
+    merit, model, adapter, supported
+) -> None:
+    """The app asks for both, the unit and its Wi-Fi adapter."""
+    unit = make_unit(merit=merit, model=model)
+    unit.details = UnitDetails(fix_grill_support=adapter)
+
+    assert unit.supports_independent_swing is supported
+
+    await unit.set_ac_horizontal_swing_mode(ToshibaAcHorizontalSwingMode.FIXED_2)
+    if supported:
+        assert sent_state(unit).ac_horizontal_swing_mode is (
+            ToshibaAcHorizontalSwingMode.FIXED_2
+        )
+    else:
+        unit._send_command.assert_not_awaited()
 
 
 async def test_a_vane_keeps_the_other_vane() -> None:

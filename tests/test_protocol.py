@@ -282,6 +282,25 @@ def test_a_merit_string_can_add_the_other_functions() -> None:
     assert ToshibaAcSwingMode.SWING_HORIZONTAL in features.ac_swing_mode
 
 
+@pytest.mark.parametrize(
+    ("merit", "model", "declared"),
+    [
+        ("7c07", "3", True),
+        ("2c04", "2", True),
+        ("7c03", "3", False),
+        ("7c02", "3", False),
+        ("2c00", "2", False),
+        # A Mirai only has the basic functions, whatever its bits say
+        ("0004", "1", False),
+    ],
+)
+def test_hada_has_a_merit_bit(merit, model, declared) -> None:
+    """Without it, the mode only appeared after someone used it from the remote."""
+    features = ToshibaAcFeatures.from_merit_string_and_model(merit, model)
+
+    assert (ToshibaAcSwingMode.HADA in features.ac_swing_mode) is declared
+
+
 def test_a_short_merit_string_is_filled_up() -> None:
     """Older units can report fewer characters."""
     assert ToshibaAcFeatures.from_merit_string_and_model("2c", "2").ac_mode

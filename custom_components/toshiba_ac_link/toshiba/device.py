@@ -122,6 +122,9 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         self._supported = ToshibaAcFeatures.from_merit_string_and_model(
             merit_feature, ac_model_id
         )
+        self._declares_independent_vanes = ToshibaAcFeatures.declares_independent_vanes(
+            merit_feature, ac_model_id
+        )
         self._seen_independent_swing = False
         self._on_state_changed_callback: ToshibaAcCallback[ToshibaAcDevice] = (
             ToshibaAcCallback()
@@ -373,14 +376,17 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
 
     @property
     def supports_independent_swing(self) -> bool:
-        """Return whether the unit ever reported separate vertical and horizontal swing.
+        """Return whether the unit has separate vertical and horizontal swing.
 
-        Sticky: units report the legacy bytes again after a legacy preset command,
-        and only seeing the other encoding proves the capability.
+        Either it says so, and its Wi-Fi adapter too, as the app requires, or it
+        reported that encoding once. Sticky, because units report the legacy bytes
+        again after a legacy preset command.
         """
-        if not self._seen_independent_swing and self.fcu_state.uses_independent_swing:
+        if self.fcu_state.uses_independent_swing:
             self._seen_independent_swing = True
-        return self._seen_independent_swing
+        return self._seen_independent_swing or (
+            self._declares_independent_vanes and self.details.fix_grill_support
+        )
 
     @property
     def ac_vertical_swing_mode(self) -> ToshibaAcVerticalSwingMode:
@@ -516,8 +522,8 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
     def supported(self) -> ToshibaAcFeatures:
         """Return what the unit supports.
 
-        H.DA has no merit bit, so it is learned from the unit reporting it. Sticky,
-        like supports_independent_swing.
+        Not every unit with H.DA declares it, so it is also learned from the unit
+        reporting it. Sticky, like supports_independent_swing.
         """
         if (
             self.fcu_state.ac_swing_mode == ToshibaAcSwingMode.HADA
