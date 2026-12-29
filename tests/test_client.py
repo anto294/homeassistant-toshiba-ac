@@ -309,6 +309,17 @@ def test_the_filter_and_the_silent_night_come_with_the_list(run_in_hass) -> None
             await wait_until(lambda: hass.states.get(night).state == "on")
             assert len(told) == 1
 
+            # A list without it, for once, changes nothing, and a push still counts
+            del fake.units[0]["SilentNight"]
+            await wait_until(lambda: entry.runtime_data.connected)
+            await entry.runtime_data._async_refresh()
+            assert hass.states.get(night).state == "on"
+            for flags, state in (("01", "off"), ("03", "on")):
+                await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": flags})
+                await wait_until(
+                    lambda state=state: hass.states.get(night).state == state
+                )
+
             # A restart that reuses the list still knows it
             await hass.config_entries.async_reload(entry.entry_id)
             await hass.async_block_till_done()

@@ -190,6 +190,9 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             details,
             **{name: getattr(self.details, name) for name in DETAILS_OF_THE_START},
         )
+        # A list can lack it for once, and then what was known still counts
+        if details.silent_night is None:
+            details = replace(details, silent_night=self.details.silent_night)
         if details != self.details:
             self.details = details
             await self.state_changed()
