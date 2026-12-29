@@ -7,6 +7,50 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
+It holds the changes of 0.4.0b1, and one more correction for commercial units. The beta ran
+on the five units of the author, and Toshiba accepted both of the new requests there. Much
+of the rest comes from reading version 6.13.0 of the Toshiba app, and could not be tried on
+a real unit: the README lists it under "Tested units".
+
+After the update, the new sensors can take 5 minutes to get their first value.
+
+### Added
+
+- A problem sensor for each unit, which turns on when the unit reports a fault. Its
+  `error_code` attribute holds the code that the Toshiba app shows, and the README lists
+  the codes.
+- A connectivity sensor, which tells whether a unit is connected to Toshiba through its
+  Wi-Fi. It takes one more request about every 30 minutes, for all units together.
+- The device of a unit shows its model, such as RAS-B10N4KVSG-E, and its serial number, if
+  Toshiba knows them, which it does not for the units of the author. This can take one
+  request for each unit, once a month.
+- Commercial units, which are light commercial, VRF and IMS, have their own modes, fan
+  speeds, target limits and frost protection target. They were read as home units before,
+  which gave most of them wrong modes.
+- H.DA, and the horizontal swing of units whose vanes move apart, are there from the start
+  on units that declare them. Before, a unit had to report them once.
+- On units that tell them: the hours until the filter needs cleaning, and whether the
+  silent night schedule is running. The second starts disabled.
+- Two more heartbeat sensors, for the suction and the outdoor coil temperature. Like the
+  others, they start disabled.
+- The diagnostics file shows which fields Toshiba sends for a unit, how many days the
+  login has left, and which extra requests Toshiba refused or failed to answer.
+
+### Fixed
+
+- A unit whose strong defrost is on no longer hides its self cleaning. Its climate entity
+  showed on while the unit cleaned itself, and the self cleaning sensor could be missing.
+- A horizontal vane held in a fixed position no longer reads as unknown, with a warning in
+  the log, on units that report it in the older way.
+- A unit that still reported the 8 °C mode in another mode, such as cool, showed the limits
+  of that mode, and its next command could set the target to 20 °C.
+- A command about something else, such as the fan speed, no longer ends the 8 °C mode of a
+  unit that does not declare it.
+- When Toshiba answered a request with a 403 or 429, another one that was waiting for its
+  turn could still be sent. The block now counts from the moment of that answer.
+
 ## [0.4.0b1] - 2026-12-29
 
 A beta, because most of it comes from reading version 6.13.0 of the Toshiba app, and much
