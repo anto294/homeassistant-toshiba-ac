@@ -7,6 +7,36 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+Most of this comes from reading version 6.13.0 of the Toshiba app. Parts of it could not
+be tried on a real unit, and the README lists them under "Tested units".
+
+### Added
+
+- A problem sensor for each unit that reports whether it has a fault. Its `error_code`
+  attribute holds the code that the Toshiba app shows, and the README lists the codes.
+- A connectivity sensor, which tells whether a unit is connected to Toshiba through its
+  Wi-Fi. It takes one more request about every 30 minutes, for all units together.
+- The device of a unit shows its model, such as RAS-B10N4KVSG-E, and its serial number, if
+  Toshiba knows them. This can take one request for each unit, once a month.
+- Commercial units, which are light commercial, VRF and IMS, have their own modes, fan
+  speeds, target limits and frost protection target. They were read as home units before,
+  which gave most of them wrong modes.
+- H.DA, and the horizontal swing of units whose vanes move apart, are there from the start
+  on units that declare them. Before, a unit had to report them once.
+- On units that tell them: the hours until the filter needs cleaning, and whether the
+  silent night schedule is running. The second starts disabled.
+- Two more heartbeat sensors, for the suction and the outdoor coil temperature. Like the
+  others, they start disabled.
+- The diagnostics file shows which fields Toshiba sends for a unit, how many days the
+  login has left, and which extra requests Toshiba refused.
+
+### Fixed
+
+- A unit whose strong defrost is on no longer hides its self cleaning. Its climate entity
+  showed on while the unit cleaned itself, and the self cleaning sensor could be missing.
+- A horizontal vane held in a fixed position no longer reads as unknown, with a warning in
+  the log, on units that report it in the older way.
+
 ## [0.3.0] - 2026-12-19
 
 It holds the changes of 0.3.0b1 and 0.3.0b2, and the fix of 0.2.3.
