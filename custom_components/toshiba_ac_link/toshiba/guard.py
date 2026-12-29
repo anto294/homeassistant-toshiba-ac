@@ -37,6 +37,9 @@ FAILED_LOGIN_WINDOW_S = 3600
 
 MAX_REJECTED_TOKENS = 20
 
+# An extra that Toshiba refused is not asked for again before this
+REFUSED_S = 7 * 24 * 3600
+
 REMEMBER_DELAY_S = 10
 
 _RANDOM = secrets.SystemRandom()
@@ -176,6 +179,18 @@ class ToshibaGuard:
             rejected.remove(digest)
             await self._async_save()
 
+    # Extras, which nothing depends on
+
+    def is_refused(self, path: str) -> bool:
+        """Return whether Toshiba refused this extra lately."""
+        since = self._data.get("refused", {}).get(path)
+        return since is not None and 0 <= time.time() - since < REFUSED_S
+
+    async def async_refuse(self, path: str) -> None:
+        """Stop asking for an extra, not even after a restart."""
+        self._data.setdefault("refused", {})[path] = time.time()
+        await self._async_save()
+
     # Answers that a restart can reuse
 
     def cached(self, kind: str, account: str) -> dict[str, Any] | None:
@@ -205,6 +220,12 @@ class ToshibaGuard:
                     unit["ACStateData"] = state
         self._store.async_delay_save(lambda: self._data, REMEMBER_DELAY_S)
 
+    def remember_online(self, account: str, online: dict[str, bool]) -> None:
+        """Keep which units are connected with the saved list, for a restart."""
+        if cached := self.cached("units", account):
+            cached["online"] = online
+            self._store.async_delay_save(lambda: self._data, REMEMBER_DELAY_S)
+
     async def async_save_now(self) -> None:
         """Write what a delayed save still holds."""
         await self._async_save()
@@ -217,6 +238,9 @@ class ToshibaGuard:
             "block_count": self._data.get("block_count", 0),
             "requests_this_hour": self._data.get("hour_requests", 0),
             "hourly_budget": HOURLY_REQUEST_BUDGET,
+            "refused_extras": [
+                path for path in self._data.get("refused", {}) if self.is_refused(path)
+            ],
         }
 
 

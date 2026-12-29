@@ -101,6 +101,7 @@ Each unit becomes a device. An entity only exists if the unit has the function.
 | Energy consumption | Sensor | In Wh since the start of the year. Works with the Energy dashboard |
 | Indoor fan speed, indoor coil temperature, compressor frequency, compressor current, discharge temperature | Sensor | Diagnostic, disabled at first. See [Heartbeat values](#heartbeat-values) |
 | Self cleaning | Binary sensor | On while the unit is cleaning itself, which can start when you turn it off after at least 30 minutes in cool or dry, and ends by itself. The climate entity shows off during this time, while the Toshiba app shows on. In the app, a second off stops the cleaning early. `climate.turn_off` sends the same command, but this has not been tried on a real unit |
+| Connectivity | Binary sensor | Diagnostic. Whether the unit is connected to Toshiba through its Wi-Fi. Checked with each list of units, about every 30 minutes, and turned on sooner by anything the unit sends. A unit that is not connected keeps its last known values in the other entities, and does not get commands |
 | Problem | Binary sensor | Diagnostic. On when the unit reports a fault, with its code in the `error_code` attribute. See [Problem codes](#problem-codes) |
 | Outdoor unit silent mode | Select | Off, Silent 1, Silent 2 |
 | Fireplace mode | Select | Off, Fireplace 1, Fireplace 2 |
@@ -165,6 +166,7 @@ Your units talk only to the Toshiba cloud. Home Assistant talks to it in two way
 |---|---|---|
 | State of the unit | Pushed by the Toshiba cloud | When it changes. A change made in the app can take a minute or two |
 | State of all units, full refresh | One request | Every 30 minutes, and 5 minutes after a reconnection or a restart that reused a recent list |
+| Which units are connected to Toshiba | One request for all of them | Right after each full refresh |
 | Energy consumption | One request, only if a unit reports it | Every hour |
 | A command | One request, never repeated automatically | When you send it. The entity shows the new value as soon as Toshiba accepts it |
 | Login | One request | Only when you send the setup, reauthentication or reconfiguration form |
@@ -176,7 +178,8 @@ If the WebSocket drops, the entities of that account become unavailable, and the
 Toshiba limits requests and locks accounts after failed logins, without saying where the limits are. This integration is built around that, although nothing can guarantee that Toshiba never blocks an account:
 
 - It logs in only when you send a form, so a restart can never repeat a login.
-- A restart reuses a recent list of units, so it costs one request, for opening the channel, or two after 15 minutes. Running on for 5 minutes adds one more, to correct the list.
+- A restart reuses a recent list of units, so it costs one request, for opening the channel, or three after 15 minutes. Running on for 5 minutes adds two more, to correct what it reused.
+- A request for something extra, which nothing depends on, is not repeated for a week if Toshiba refuses it, and never costs you the login.
 - If Toshiba answers 403 or 429, or says "Too many requests" in any refusal, all requests stop for at least 15 minutes, doubling up to a day, even across restarts. It does not ask for your password in that case, and the form does not count it as a wrong password.
 - It stays below 120 requests per hour. Past that, requests and commands wait until the hour ends, so a restart loop cannot go on sending.
 - A token that Toshiba rejected is never sent again, and Home Assistant asks for the password.

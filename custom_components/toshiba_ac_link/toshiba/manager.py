@@ -148,7 +148,9 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
     async def _async_load_units(self) -> None:
         """Build the units, from a recent answer if a restart left one."""
         cached = self._guard.cached("units", self._consumer_id)
-        if cached and 0 <= time.time() - cached["at"] < UNITS_CACHE_S:
+        if cached and not 0 <= time.time() - cached["at"] < UNITS_CACHE_S:
+            cached = None
+        if cached:
             groups = cached["groups"]
             # The socket misses what changes while it is closed, so ask again later.
             # This waits REFRESH_MIN_S, so a restart loop cancels it.
@@ -177,6 +179,30 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             # Loading with nothing would stay empty until the next restart
             if not self._devices:
                 raise ToshibaConnectionError("No unit can be read")
+        if cached:
+            # The next list corrects this too
+            await self._async_set_online(cached.get("online", {}))
+            return
+        try:
+            await self._async_update_online()
+        except ToshibaBlockedError as ex:
+            _LOGGER.warning("Toshiba asked to slow down: %s", ex)
+
+    @property
+    def tells_online(self) -> bool:
+        """Return whether Toshiba may tell which units are connected to it."""
+        return self._api.tells_online
+
+    async def _async_update_online(self) -> None:
+        """Ask which units are connected. Only call this after a new list of units."""
+        online = await self._api.async_get_online(list(self._devices))
+        self._guard.remember_online(self._consumer_id, online)
+        await self._async_set_online(online)
+
+    async def _async_set_online(self, online: dict[str, bool]) -> None:
+        """Hand this to the units, None to those that it does not name."""
+        for device in self.devices:
+            await device.async_set_online(online.get(device.ac_unique_id))
 
     def _build_device(self, unit: UnitInfo) -> ToshibaAcDevice:
         """Return a unit, or raise one of _BAD_DATA_ERRORS."""
@@ -227,6 +253,9 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             return
         self._message_count += 1
         self._echo_arrived(str(data.get("messageId")))
+        # What a unit publishes proves it sooner than the next request
+        if self.tells_online:
+            self._start_short_task(device.async_set_online(True))
         if data.get("cmd") == "CMD_FCU_FROM_AC":
             if isinstance(hex_state := payload.get("data"), str):
                 self._start_short_task(self._async_update_device(device, hex_state))
@@ -340,6 +369,8 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         removed = self._units_gone_twice(units, skipped)
         if removed or any(self._is_new_and_readable(unit) for unit in units):
             self._on_units_changed(removed)
+            return
+        await self._async_update_online()
 
     def _units_gone_twice(self, units: list[UnitInfo], skipped: int) -> set[str]:
         """Return the known units that two answers in a row did not list.

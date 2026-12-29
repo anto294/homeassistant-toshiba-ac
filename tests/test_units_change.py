@@ -61,10 +61,20 @@ def test_a_new_unit_appears_with_one_more_request(run_in_hass) -> None:
 
             assert entry.state is ConfigEntryState.LOADED
             assert hass.states.get(BEDROOM) is not None
-            assert fake.requests == {"login": 1, "mapping": 2, "channel": 2}
+            assert fake.requests == {
+                "login": 1,
+                "mapping": 2,
+                "online": 1,
+                "channel": 2,
+            }
 
             await refresh(hass, entry)
-            assert fake.requests == {"login": 1, "mapping": 3, "channel": 2}
+            assert fake.requests == {
+                "login": 1,
+                "mapping": 3,
+                "online": 2,
+                "channel": 2,
+            }
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

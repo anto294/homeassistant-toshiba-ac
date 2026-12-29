@@ -119,6 +119,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.supports_independent_swing = False
     device.details = UnitDetails()
     device.commercial_limits = None
+    device.online = True
     device.reports_faults = True
     device.fault_code = None
 
@@ -167,6 +168,7 @@ def make_manager(devices: list[MagicMock] | None = None) -> MagicMock:
         return_value=[make_device()] if devices is None else devices
     )
     manager.diagnostics.return_value = {"connected": True}
+    manager.tells_online = True
     return manager
 
 

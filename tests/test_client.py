@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from unittest.mock import patch
 
 from homeassistant.config_entries import ConfigEntry
@@ -188,6 +189,60 @@ def test_a_fault_turns_the_problem_sensor_on(run_in_hass) -> None:
             await fake.publish("CMD_FCU_FROM_AC", {"data": "ff" * 10 + "00" + "ff" * 8})
             await wait_until(lambda: hass.states.get(problem).state == "off")
             assert fake.total == sent
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+def test_the_connection_sensor_follows_the_unit(run_in_hass) -> None:
+    """A unit without Wi-Fi keeps its last state in the list, so only this shows it."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            online = "binary_sensor.living_room_connectivity"
+            fake.offline = {UNIT_ID}
+            entry = await add_entry(hass)
+            assert hass.states.get(online).state == "off"
+            assert hass.states.get("climate.living_room").state != "unavailable"
+
+            # A restart that reuses the list keeps it, with no request
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+            assert hass.states.get(online).state == "off"
+            assert fake.requests["online"] == 1
+
+            # What it publishes proves that it is back
+            await wait_until(lambda: entry.runtime_data.connected)
+            await fake.publish("CMD_HEARTBEAT", {"iTemp": "15"})
+            await wait_until(lambda: hass.states.get(online).state == "on")
+            assert fake.requests["online"] == 1
+
+            await entry.runtime_data._async_refresh()
+            await hass.async_block_till_done()
+            assert hass.states.get(online).state == "off"
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [None, "text", [None, 5, {}], [{"DeviceId": UNIT_ID}], [{"ConnectionState": "x"}]],
+)
+def test_an_unexpected_answer_leaves_the_connection_unknown(
+    run_in_hass, answer
+) -> None:
+    """It must not end the setup, and nothing shows that a unit is offline."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.raw_answers["online"] = json.dumps(
+                {"IsSuccess": True, "StatusCode": "Success", "ResObj": answer}
+            )
+            entry = await add_entry(hass)
+
+            state = hass.states.get("binary_sensor.living_room_connectivity")
+            assert state.state == "unknown"
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)
@@ -407,7 +462,8 @@ def test_diagnostics_hold_no_token_or_address(run_in_hass) -> None:
             ):
                 assert secret not in text
             assert result["client"]["connected"] is True
-            assert result["client"]["requests_this_hour"] == 3
+            assert result["client"]["requests_this_hour"] == 4
+            assert result["client"]["refused_extras"] == []
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

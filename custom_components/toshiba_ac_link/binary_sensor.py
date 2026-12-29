@@ -49,6 +49,8 @@ async def async_setup_entry(
             _LOGGER.debug("AC device %s does not support self cleaning", device.name)
         if device.reports_faults:
             new_entities.append(ToshibaAcProblemEntity(device))
+        if device_manager.tells_online:
+            new_entities.append(ToshibaAcConnectionEntity(device))
 
     if new_entities:
         _LOGGER.info("Adding %d binary sensor entities", len(new_entities))
@@ -101,3 +103,29 @@ class ToshibaAcProblemEntity(ToshibaAcStateEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> Mapping[str, Any]:
         """Return the code of the fault, which the README explains."""
         return {"error_code": self._device.fault_code}
+
+
+# ---------------------------
+#   ToshibaAcConnectionEntity
+# ---------------------------
+class ToshibaAcConnectionEntity(ToshibaAcStateEntity, BinarySensorEntity):
+    """Report whether the unit is connected to Toshiba, through its Wi-Fi adapter.
+
+    The other entities keep the last known values of a unit that is not, as the list
+    of units does, and only follow the connection of Home Assistant to Toshiba.
+    """
+
+    # Its name comes from the device class, which Home Assistant translates
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, device: ToshibaAcDevice) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(device)
+        self._attr_unique_id = f"{device.ac_unique_id}_connection"
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True if the unit is connected, or None if Toshiba did not tell."""
+        return self._device.online

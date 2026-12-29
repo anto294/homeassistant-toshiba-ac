@@ -58,6 +58,7 @@ async def async_get_config_entry_diagnostics(
                 "merit_feature": device.merit_feature,
                 "ac_model_id": device.ac_model_id,
                 "details": asdict(device.details),
+                "online": device.online,
                 "ac_status": device.ac_status.name if device.ac_status else None,
                 "ac_mode": device.ac_mode.name if device.ac_mode else None,
                 "ac_temperature": device.ac_temperature,

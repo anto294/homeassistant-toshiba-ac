@@ -126,6 +126,8 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         self._send_command = send_command
         self._is_connected = is_connected
         self.details = details or UnitDetails()
+        # Whether the unit is connected to Toshiba, or None if Toshiba does not tell
+        self.online: bool | None = None
         self.fcu_state = ToshibaAcFcuState.from_hex_state(initial_ac_state)
         self._supported = ToshibaAcFeatures.from_merit_string_and_model(
             merit_feature,
@@ -169,6 +171,12 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Take what a new list of units says besides the state."""
         if details != self.details:
             self.details = details
+            await self.state_changed()
+
+    async def async_set_online(self, online: bool | None) -> None:
+        """Take whether the unit is connected to Toshiba."""
+        if online is not self.online:
+            self.online = online
             await self.state_changed()
 
     async def state_changed(self) -> None:

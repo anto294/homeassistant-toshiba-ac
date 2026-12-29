@@ -64,6 +64,7 @@ class FakeToshiba:
         self.bad_channel_answers: list[Any] = []
         self.raw_answers: dict[str, str] = {}
         self.echo_commands = False
+        self.offline: set[str] = set()
         self.base_url = ""
 
     @staticmethod
@@ -129,6 +130,20 @@ class FakeToshiba:
     async def mapping(self, _request: web.Request) -> web.Response:
         """Handle the list of units."""
         return self._refusal("mapping") or self._answer([{"ACList": self.units}])
+
+    async def online(self, request: web.Request) -> web.Response:
+        """Tell which of the given units are connected."""
+        return self._refusal("online") or self._answer(
+            [
+                {
+                    "DeviceId": unit_id,
+                    "ConnectionState": (
+                        "Disconnected" if unit_id in self.offline else "Connected"
+                    ),
+                }
+                for unit_id in await request.json()
+            ]
+        )
 
     async def channel(self, _request: web.Request) -> web.Response:
         """Hand out a socket address with Toshiba's date format."""
@@ -246,6 +261,7 @@ async def run_fake_toshiba() -> AsyncIterator[FakeToshiba]:
     app = web.Application()
     app.router.add_post("/api/Consumer/Login", fake.login)
     app.router.add_get("/api/AC/GetConsumerACMapping", fake.mapping)
+    app.router.add_post("/api/AC/GetAllDeviceState", fake.online)
     app.router.add_post("/api/RealTime/GetWebPubSubToken", fake.channel)
     app.router.add_post("/api/IoTHub/SendCommand", fake.command)
     app.router.add_post("/api/AC/GetGroupACEnergyConsumption", fake.energy)

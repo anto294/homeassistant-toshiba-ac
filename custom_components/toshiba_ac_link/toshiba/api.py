@@ -32,6 +32,7 @@ MAPPING_PATH = "/api/AC/GetConsumerACMapping"
 CHANNEL_PATH = "/api/RealTime/GetWebPubSubToken"
 COMMAND_PATH = "/api/IoTHub/SendCommand"
 ENERGY_PATH = "/api/AC/GetGroupACEnergyConsumption"
+ONLINE_PATH = "/api/AC/GetAllDeviceState"
 
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
 REQUEST_SPACING_S = 0.25
@@ -316,8 +317,16 @@ class ToshibaApi:
         if expiry is not None and expiry <= time.time():
             raise ToshibaAuthError("The token expired")
 
-    async def _async_request(self, method: str, path: str, **kwargs: Any) -> Any:
-        """Make one request, and return the result object of its answer."""
+    async def _async_request(
+        self, method: str, path: str, *, extra: bool = False, **kwargs: Any
+    ) -> Any:
+        """Make one request, and return the result object of its answer.
+
+        An extra is something that nothing depends on. Toshiba could refuse it to this
+        client alone, which would say nothing about the token, so a refusal ends the
+        requests for it and leaves the token. Only ask for one right after a request
+        that Toshiba accepted, so that a token which stopped working is found there.
+        """
         self.check_token()
         async with self._spacing:
             await self._guard.async_before_request()
@@ -328,10 +337,13 @@ class ToshibaApi:
         status, text, retry_after = answer
 
         blocked, asked = _rate_limit_wait(status, text, retry_after)
+        # Toshiba's own failures, from 500, can pass
+        if extra and (blocked or 400 <= status < 500):
+            await self._guard.async_refuse(path)
         if blocked:
             wait = await self._guard.async_record_block(asked)
             raise ToshibaBlockedError(f"Toshiba answered {status}", wait)
-        if status == 401:
+        if status == 401 and not extra:
             await self._guard.async_reject_token(self._login.access_token)
             raise ToshibaAuthError("Toshiba rejected the token")
         if status != 200:
@@ -339,6 +351,8 @@ class ToshibaApi:
 
         body = _parse_body(path, text)
         if not body.get("IsSuccess"):
+            if extra:
+                await self._guard.async_refuse(path)
             raise ToshibaConnectionError(f"{path}: {body.get('StatusCode')}")
         await self._guard.async_record_success()
         return body.get("ResObj")
@@ -351,6 +365,30 @@ class ToshibaApi:
         if not isinstance(groups, list):
             raise ToshibaConnectionError(f"{MAPPING_PATH}: unexpected answer")
         return groups
+
+    @property
+    def tells_online(self) -> bool:
+        """Return whether Toshiba may tell which units are connected to it."""
+        return not self._guard.is_refused(ONLINE_PATH)
+
+    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool]:
+        """Return which units are connected to Toshiba, as far as it tells."""
+        if not unit_ids or not self.tells_online:
+            return {}
+        try:
+            answer = await self._async_request(
+                "POST", ONLINE_PATH, extra=True, json=unit_ids
+            )
+        except ToshibaConnectionError as ex:
+            _LOGGER.debug("Toshiba does not tell which units are online: %s", ex)
+            return {}
+        return {
+            unit["DeviceId"]: unit["ConnectionState"].lower() == "connected"
+            for unit in (answer if isinstance(answer, list) else [])
+            if isinstance(unit, dict)
+            and isinstance(unit.get("DeviceId"), str)
+            and isinstance(unit.get("ConnectionState"), str)
+        }
 
     async def async_get_channel_url(self) -> str:
         """Return a new address for the realtime socket, good for one connection."""

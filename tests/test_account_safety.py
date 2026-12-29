@@ -73,13 +73,14 @@ def test_fifty_restarts_make_no_login_and_reuse_the_units(run_in_hass) -> None:
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             assert entry.state is ConfigEntryState.LOADED
-            assert fake.requests == {"login": 1, "mapping": 1, "channel": 1}
+            once = {"login": 1, "mapping": 1, "online": 1}
+            assert fake.requests == {**once, "channel": 1}
 
             for _ in range(50):
                 await restart(hass, entry)
                 assert entry.state is ConfigEntryState.LOADED
 
-            assert fake.requests == {"login": 1, "mapping": 1, "channel": 51}
+            assert fake.requests == {**once, "channel": 51}
             assert len(fake.sockets) == 51
             await unload(hass, entry)
 
@@ -440,6 +441,121 @@ def test_blocked_login_is_not_sent(run_in_hass) -> None:
                 )
                 assert result["errors"] == {"base": "too_many_attempts"}
             assert fake.requests["login"] == 1
+
+    run_in_hass(scenario)
+
+
+ONLINE = "binary_sensor.living_room_connectivity"
+UNSUCCESSFUL = '{"IsSuccess": false, "StatusCode": "Failed", "ResObj": null}'
+
+
+@pytest.mark.parametrize(
+    ("status", "body"), [(400, None), (401, None), (404, None), (200, UNSUCCESSFUL)]
+)
+def test_a_refused_extra_is_asked_for_once_and_costs_nothing_else(
+    run_in_hass, status, body
+) -> None:
+    """A refusal of something that nothing depends on says nothing about the token.
+
+    Otherwise a request that Toshiba keeps for its own app would ask for the password
+    after every list of units.
+    """
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["online"] = status
+            if body:
+                fake.bodies["online"] = body
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                entry = await add_entry(hass)
+                for _ in range(5):
+                    await restart(hass, entry)
+                    await entry.runtime_data._async_refresh()
+
+                assert entry.state is ConfigEntryState.LOADED
+                assert fake.requests["online"] == 1
+                assert fake.requests["mapping"] == 11
+                assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+                assert entry.runtime_data.connected
+
+                # A sensor that could never tell anything is not added
+                assert hass.states.get(ONLINE) is None
+                await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
+    run_in_hass, status
+) -> None:
+    """The block holds for everything, and must not come back with each list."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["online"] = status
+            with patch(f"{MANAGER}.UNITS_CACHE_S", 0):
+                entry = await add_entry(hass)
+                sent = fake.total
+                for _ in range(5):
+                    await restart(hass, entry)
+                assert fake.total == sent
+
+                guard = await guard_module.async_get_guard(hass)
+                after = guard._data["blocked_until"] + 1
+                with patch("time.time", return_value=after):
+                    await restart(hass, entry)
+                    assert entry.state is ConfigEntryState.LOADED
+                    await entry.runtime_data._async_refresh()
+                    assert fake.requests["online"] == 1
+                    assert guard_module.REFUSED_S > BLOCK_BASE_S
+                    guard = await guard_module.async_get_guard(hass)
+                    assert guard._data["block_count"] == 0
+                    await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_an_extra_is_asked_for_again_after_a_failure_that_can_pass(
+    run_in_hass,
+) -> None:
+    """Toshiba's own failures refuse nothing, and wait for the next list."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["online"] = 503
+            entry = await add_entry(hass)
+            assert fake.requests["online"] == 1
+            assert hass.states.get(ONLINE).state == "unknown"
+
+            del fake.statuses["online"]
+            await entry.runtime_data._async_refresh()
+            assert fake.requests["online"] == 2
+            assert hass.states.get(ONLINE).state == "on"
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_an_extra_is_tried_again_after_a_week(run_in_hass) -> None:
+    """Toshiba may offer it by then."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["online"] = 404
+            entry = await add_entry(hass)
+            del fake.statuses["online"]
+            guard = await guard_module.async_get_guard(hass)
+            path = "/api/AC/GetAllDeviceState"
+            guard._data["refused"][path] -= guard_module.REFUSED_S - 60
+
+            await entry.runtime_data._async_refresh()
+            assert fake.requests["online"] == 1
+
+            guard._data["refused"][path] -= 120
+            await entry.runtime_data._async_refresh()
+            assert fake.requests["online"] == 2
+            await unload(hass, entry)
 
     run_in_hass(scenario)
 
