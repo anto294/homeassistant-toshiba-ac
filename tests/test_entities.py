@@ -272,17 +272,17 @@ def test_self_cleaning_ac_shows_as_off(run_in_hass) -> None:
 
 
 @pytest.mark.parametrize(
-    ("model_id", "merit", "minimum", "maximum"),
+    ("model_id", "in_8c_mode", "minimum", "maximum"),
     [
-        ("2", ToshibaAcMeritA.OFF, 17, 30),
-        ("3", ToshibaAcMeritA.OFF, 17, 30),
-        ("2", ToshibaAcMeritA.HEATING_8C, 5, 13),
-        ("3", ToshibaAcMeritA.HEATING_8C, 5, 16),
+        ("2", False, 17, 30),
+        ("3", False, 17, 30),
+        ("2", True, 5, 13),
+        ("3", True, 5, 16),
     ],
 )
-async def test_temperature_range(model_id, merit, minimum, maximum) -> None:
+async def test_temperature_range(model_id, in_8c_mode, minimum, maximum) -> None:
     """The limits depend on frost protection and on the model."""
-    device = make_device(ac_model_id=model_id, ac_merit_a=merit)
+    device = make_device(ac_model_id=model_id, in_8c_mode=in_8c_mode)
     climate = ToshibaClimate(device)
 
     assert (climate.min_temp, climate.max_temp) == (minimum, maximum)

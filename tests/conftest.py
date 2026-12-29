@@ -121,6 +121,7 @@ def make_device(**overrides: Any) -> MagicMock:
     device.ac_heartbeat = None
     device.supports_independent_swing = False
     device.details = UnitDetails()
+    device.in_8c_mode = False
     device.commercial_limits = None
     device.commercial_range = None
     device.online = True

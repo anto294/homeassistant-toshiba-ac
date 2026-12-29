@@ -745,6 +745,31 @@ async def test_a_temperature_in_8c_mode_is_not_taken_for_the_earlier_one() -> No
     assert unit.ac_temperature == 22
 
 
+COOLING_WITH_8C = "30421a4131640410171bfe0b00001002000000"
+
+
+@pytest.mark.parametrize(
+    ("setter", "value"),
+    [
+        ("set_ac_fan_mode", ToshibaAcFanMode.LOW),
+        ("set_ac_mode", ToshibaAcMode.DRY),
+        ("set_ac_mode", ToshibaAcMode.HEAT),
+    ],
+)
+async def test_8c_mode_means_nothing_outside_heat(setter, value) -> None:
+    """A unit that still reports it there keeps its target, and does not go back to it."""
+    unit = make_unit(COOLING_WITH_8C)
+    assert unit.ac_merit_a is ToshibaAcMeritA.HEATING_8C
+    assert (unit.ac_temperature, unit.in_8c_mode) == (26, False)
+
+    await getattr(unit, setter)(value)
+
+    state = sent_state(unit)
+    assert state.ac_temperature is None
+    assert state.ac_merit_a is ToshibaAcMeritA.OFF
+    assert (unit.ac_temperature, unit.in_8c_mode) == (26, False)
+
+
 ENTERED_IN_THE_APP = "ffffffffffff04" + "ff" * 12
 LEFT_IN_THE_APP = "ffffffffffff00" + "ff" * 12
 

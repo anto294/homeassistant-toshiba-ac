@@ -36,6 +36,8 @@ be tried on a real unit, and the README lists them under "Tested units".
   showed on while the unit cleaned itself, and the self cleaning sensor could be missing.
 - A horizontal vane held in a fixed position no longer reads as unknown, with a warning in
   the log, on units that report it in the older way.
+- A unit that still reported the 8 °C mode in another mode, such as cool, showed the limits
+  of that mode, and its next command could set the target to 20 °C.
 
 ## [0.3.0] - 2026-12-19
 

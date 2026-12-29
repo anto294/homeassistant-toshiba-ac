@@ -181,7 +181,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         changed = self.fcu_state.update(hex_state, is_whole)
         # The saved target belongs to one visit to 8 °C mode, however that visit ended.
         # A command that failed changes no state, so its next attempt still has it.
-        if self.ac_merit_a != ToshibaAcMeritA.HEATING_8C:
+        if not self.in_8c_mode:
             self._target_before_8c = None
         if changed:
             await self.state_changed()
@@ -326,6 +326,14 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
                     "mode": state.ac_mode.name,
                 },
             )
+        # 8 °C mode that the unit still reports in another mode must not come back with
+        # the next change to heat
+        if (
+            state.ac_merit_a == ToshibaAcMeritA.NONE
+            and self.ac_merit_a == ToshibaAcMeritA.HEATING_8C
+            and not self.in_8c_mode
+        ):
+            state.ac_merit_a = ToshibaAcMeritA.OFF
         future = ToshibaAcFcuState.from_hex_state(self.fcu_state.encode())
         future.update(state.encode())
         self._limit_to_supported(state, future)
@@ -345,7 +353,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             state.stop_self_cleaning(self.fcu_state)
 
         # What _limit_to_supported left decides, since a mode without 8 °C takes it out
-        in_8c = self.ac_merit_a == ToshibaAcMeritA.HEATING_8C
+        in_8c = self.in_8c_mode
         entering_8c = not in_8c and state.ac_merit_a == ToshibaAcMeritA.HEATING_8C
         leaving_8c = in_8c and state.ac_merit_a not in (
             ToshibaAcMeritA.NONE,
@@ -414,14 +422,20 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
     def ac_temperature(self) -> int | None:
         """Return the setpoint. In 8 °C mode the wire value is 16 degrees above it."""
         value = self.fcu_state.ac_temperature
-        if (
-            not self._is_commercial
-            and self.fcu_state.ac_mode == ToshibaAcMode.HEAT
-            and self.fcu_state.ac_merit_a == ToshibaAcMeritA.HEATING_8C
-            and isinstance(value, int)
-        ):
+        if value is not None and self.in_8c_mode and not self._is_commercial:
             return value - 16
         return value
+
+    @property
+    def in_8c_mode(self) -> bool:
+        """Return whether the 8 °C mode is on, which commercial units call frost protection.
+
+        A unit can go on reporting it in another mode, where it means nothing.
+        """
+        return (
+            self.ac_mode == ToshibaAcMode.HEAT
+            and self.ac_merit_a == ToshibaAcMeritA.HEATING_8C
+        )
 
     @property
     def _is_commercial(self) -> bool:
@@ -451,12 +465,7 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
     def _commercial_frost_limits(self) -> tuple[int, int] | None:
         """Return the only setpoint of the frost protection, if it is on."""
         target = self.details.frost_target
-        # A unit can go on reporting it in another mode, where it means nothing
-        is_on = (
-            self.ac_mode == ToshibaAcMode.HEAT
-            and self.ac_merit_a == ToshibaAcMeritA.HEATING_8C
-        )
-        return (target, target) if is_on and target is not None else None
+        return (target, target) if self.in_8c_mode and target is not None else None
 
     @property
     def commercial_limits(self) -> tuple[int, int] | None:

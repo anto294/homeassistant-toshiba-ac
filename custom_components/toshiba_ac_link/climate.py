@@ -12,7 +12,6 @@ from .toshiba.device import ToshibaAcDevice
 from .toshiba.properties import (
     ToshibaAcFanMode,
     ToshibaAcHorizontalSwingMode,
-    ToshibaAcMeritA,
     ToshibaAcMode,
     ToshibaAcPowerSelection,
     ToshibaAcSelfCleaning,
@@ -306,16 +305,11 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
         return self._device.ac_temperature
 
     @property
-    def _heating_8c_active(self) -> bool:
-        """Return True if frost protection is on, not just supported."""
-        return self._device.ac_merit_a == ToshibaAcMeritA.HEATING_8C
-
-    @property
     def min_temp(self) -> float:
         """Return the minimum temperature."""
         if (limits := self._device.commercial_range) is not None:
             return limits[0]
-        return HEATING_8C_MIN_TEMP if self._heating_8c_active else NORMAL_MIN_TEMP
+        return HEATING_8C_MIN_TEMP if self._device.in_8c_mode else NORMAL_MIN_TEMP
 
     @property
     def max_temp(self) -> float:
@@ -326,7 +320,7 @@ class ToshibaClimate(ToshibaAcStateEntity, ClimateEntity):
         """
         if (limits := self._device.commercial_range) is not None:
             return limits[1]
-        if not self._heating_8c_active:
+        if not self._device.in_8c_mode:
             return NORMAL_MAX_TEMP
         return 16 if self._device.ac_model_id == "3" else 13
 
