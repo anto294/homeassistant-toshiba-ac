@@ -279,10 +279,18 @@ def test_the_filter_and_the_silent_night_come_with_the_list(run_in_hass) -> None
             await wait_until(lambda: entry.runtime_data.connected)
             await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "031606"})
             await wait_until(lambda: hass.states.get(night).state == "on")
-            for bad in ("", "zz"):
+            # Neither of these says anything. The last two mean no data, as in a state
+            for bad in ("", "zz", "ffffff", "fe1606"):
                 await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": bad})
             await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "011606"})
             await wait_until(lambda: hass.states.get(night).state == "off")
+            told: list[ToshibaAcDevice] = []
+            (await the_unit(entry)).on_state_changed_callback.add(told.append)
+            for bad in ("ffffff", "fe1606"):
+                await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": bad})
+            await fake.publish("CMD_FCU_FROM_AC", {"silentNightStatus": "031606"})
+            await wait_until(lambda: hass.states.get(night).state == "on")
+            assert len(told) == 1
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

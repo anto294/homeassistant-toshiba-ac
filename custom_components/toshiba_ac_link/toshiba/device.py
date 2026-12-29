@@ -185,6 +185,9 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
             flags = bytes.fromhex(status)[0]
         except (IndexError, ValueError):
             return
+        # As in a state, these mean no data
+        if flags >= 0xFE:
+            return
         await self.async_update_details(
             replace(self.details, silent_night=flags & 0x03 == 0x03)
         )
