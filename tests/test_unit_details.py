@@ -145,6 +145,7 @@ def test_a_list_that_lacks_something_for_once_takes_nothing_away() -> None:
     """Only the count of the filter ends when it is not there."""
     known = UnitDetails(
         field_names=("Old",),
+        identity=UnitIdentity("RAV", "1"),
         fix_grill_support=True,
         filter_hours_left=5,
         silent_night=False,
@@ -159,10 +160,23 @@ def test_a_list_that_lacks_something_for_once_takes_nothing_away() -> None:
 
     # What a list does tell goes first, also if it was not known before
     told = UnitDetails(
+        identity=UnitIdentity(indoor_serial="2"),
         silent_night=True,
         operation_modes=0x01,
-        target_limits={"HEAT": (16, 30)},
+        target_limits={"COOL": (18, 26), "HEAT": (16, 30)},
         frost_target=9,
     )
     assert told.or_else(UnitDetails()) == told
-    assert told.or_else(known) == replace(told, fix_grill_support=True, has_vanes=False)
+    assert told.or_else(known) == replace(
+        told,
+        identity=UnitIdentity(indoor_model="RAV", indoor_serial="2"),
+        fix_grill_support=True,
+        has_vanes=False,
+    )
+
+    # Each mode and each part of the model can be the one that it lacks
+    known = told.or_else(known)
+    partial = UnitDetails(target_limits={"HEAT": (17, 30)})
+    assert partial.or_else(known) == replace(
+        known, target_limits={"COOL": (18, 26), "HEAT": (17, 30)}
+    )

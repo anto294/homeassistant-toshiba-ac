@@ -561,6 +561,26 @@ def test_a_commercial_unit_has_its_own_modes_limits_and_frost_target(
     run_in_hass(scenario)
 
 
+def test_a_list_without_the_known_models_costs_no_request(run_in_hass) -> None:
+    """A list can lack them for once, and one request for each unit would follow."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.units[0] |= MODELS
+            entry = await add_real_entry(hass)
+            for name in MODELS:
+                del fake.units[0][name]
+
+            await entry.runtime_data._async_refresh()
+
+            assert fake.requests["online"] == 2
+            assert fake.requests["unit"] == 0
+            assert the_device(hass).model == "RAS-B10N4KVSG-E"
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    run_in_hass(scenario)
+
+
 def test_leaving_the_frost_protection_of_a_commercial_unit_found_in_it(
     run_in_hass,
 ) -> None:

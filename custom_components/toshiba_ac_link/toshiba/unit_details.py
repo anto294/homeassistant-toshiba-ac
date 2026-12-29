@@ -18,14 +18,13 @@ _NO_DATA = frozenset({0xFE, 0xFF})
 _LOWEST_TARGET = 5
 _HIGHEST_TARGET = 40
 
-# What a unit does not lose when a list lacks it, by the names in UnitDetails. The hours
-# of the filter are not among these, since their count really ends.
+# What a unit does not lose when a list lacks it, by the names in UnitDetails, next to its
+# models and limits. The hours of the filter are not among these: their count really ends.
 _LASTING = (
     "fix_grill_support",
     "silent_night",
     "operation_modes",
     "has_vanes",
-    "target_limits",
     "frost_target",
 )
 
@@ -197,6 +196,8 @@ class UnitDetails:
         unknown = UnitDetails()
         return replace(
             self,
+            identity=self.identity.or_else(other.identity),
+            target_limits={**other.target_limits, **self.target_limits},
             **{
                 name: getattr(other, name)
                 for name in _LASTING

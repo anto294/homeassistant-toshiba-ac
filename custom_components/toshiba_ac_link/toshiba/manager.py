@@ -324,8 +324,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Hand the units the models that the list or an earlier answer told."""
         for device in self.devices:
             saved, _ = self._saved_identity(device)
-            identity = device.details.identity.or_else(saved)
-            self._set_identity(device, identity.or_else(device.identity))
+            self._set_identity(device, device.details.identity.or_else(saved))
 
     def _set_identity(self, device: ToshibaAcDevice, identity: UnitIdentity) -> None:
         """Take the model of a unit, and tell Home Assistant if it is another one."""
