@@ -218,6 +218,17 @@ def test_the_connection_sensor_follows_the_unit(run_in_hass) -> None:
             await wait_until(lambda: hass.states.get(online).state == "on")
             assert fake.requests["online"] == 1
 
+            # A restart knows that, and still does after a list without an answer
+            for status in (0, 503):
+                fake.statuses["online"] = status
+                if status:
+                    await entry.runtime_data._async_refresh()
+                await hass.config_entries.async_reload(entry.entry_id)
+                await hass.async_block_till_done()
+                assert hass.states.get(online).state == "on"
+
+            del fake.statuses["online"]
+            await wait_until(lambda: entry.runtime_data.connected)
             await entry.runtime_data._async_refresh()
             await hass.async_block_till_done()
             assert hass.states.get(online).state == "off"

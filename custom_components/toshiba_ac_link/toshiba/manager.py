@@ -239,8 +239,10 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             if not self._api.tells_online:
                 await self._async_set_online({})
             raise
-        if online is not None:
-            self._guard.remember_online(self._consumer_id, online)
+        if online is None:
+            # The new list was saved without what is still known
+            self._remember_online()
+        else:
             await self._async_set_online(online)
 
     def _apply_identities(self) -> None:
@@ -299,6 +301,24 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Hand this to the units, None to those that it does not name."""
         for device in self.devices:
             await device.async_set_online(online.get(device.ac_unique_id))
+        self._remember_online()
+
+    async def _async_heard_from(self, device: ToshibaAcDevice) -> None:
+        """Take what a unit publishes as proof that it is connected."""
+        if self._api.tells_online and not device.online:
+            await device.async_set_online(True)
+            self._remember_online()
+
+    def _remember_online(self) -> None:
+        """Keep which units are connected, for a restart that reuses the list."""
+        self._guard.remember_online(
+            self._consumer_id,
+            {
+                device.ac_unique_id: device.online
+                for device in self.devices
+                if device.online is not None
+            },
+        )
 
     def _build_device(self, unit: UnitInfo) -> ToshibaAcDevice:
         """Return a unit, or raise one of _BAD_DATA_ERRORS."""
@@ -349,9 +369,8 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             return
         self._message_count += 1
         self._echo_arrived(str(data.get("messageId")))
-        # What a unit publishes proves it sooner than the next request
-        if self._api.tells_online:
-            self._start_short_task(device.async_set_online(True))
+        # Sooner than the next request would
+        self._start_short_task(self._async_heard_from(device))
         if data.get("cmd") == "CMD_FCU_FROM_AC":
             if isinstance(night := payload.get("silentNightStatus"), str):
                 self._start_short_task(device.handle_silent_night(night))
