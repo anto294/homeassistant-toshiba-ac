@@ -250,6 +250,15 @@ def test_a_defrost_command_does_not_hide_the_function(before) -> None:
     assert state.ac_self_cleaning is ToshibaAcSelfCleaning.ON
 
 
+@pytest.mark.parametrize("byte", [0x0F, 0xFE, 0x7B])
+def test_a_byte_without_a_meaning_keeps_the_self_cleaning(byte) -> None:
+    """It must not take the function away until the next full state."""
+    state = ToshibaAcFcuState.from_hex_state(self_cleaning_byte(0x18))
+
+    assert not state.update(self_cleaning_byte(byte))
+    assert state.ac_self_cleaning is ToshibaAcSelfCleaning.ON
+
+
 def test_a_defrost_command_does_not_make_up_the_function() -> None:
     """A unit that never told about a self cleaning may not have it."""
     state = ToshibaAcFcuState()

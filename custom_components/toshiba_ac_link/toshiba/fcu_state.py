@@ -473,6 +473,7 @@ class ToshibaAcFcuState:
                         range(codec.DEFROST + 1), ToshibaAcSelfCleaning.NONE
                     ),
                     ToshibaAcFcuState.NONE_VAL: ToshibaAcSelfCleaning.NONE,
+                    ToshibaAcFcuState.NONE_VAL_HALF: ToshibaAcSelfCleaning.NONE,
                 },
                 raw,
                 ToshibaAcSelfCleaning.NONE,
@@ -486,11 +487,13 @@ class ToshibaAcFcuState:
             unit is not cleaning itself, but it still has the function.
             """
             codec = ToshibaAcFcuState.AcSelfCleaning
-            if new <= codec.DEFROST and codec.from_raw(current) != (
-                ToshibaAcSelfCleaning.NONE
-            ):
+            if codec.from_raw(current) == ToshibaAcSelfCleaning.NONE:
+                return new
+            if new <= codec.DEFROST:
                 return codec.REPORTED | new
-            return new
+            # A byte that is not known tells nothing, and reading it logs it
+            is_known = codec.from_raw(new) != ToshibaAcSelfCleaning.NONE
+            return new if is_known else current
 
         @staticmethod
         def to_raw(self_cleaning: ToshibaAcSelfCleaning) -> int:
