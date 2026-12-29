@@ -35,6 +35,10 @@ _LOGGER = logging.getLogger(__name__)
 # A restart within this time reuses the list of units instead of asking again
 UNITS_CACHE_S = 15 * 60
 
+# What this version saves with the list. A list saved by an older one lacks something,
+# such as the fault codes in the states until 0.3.0, so it is asked for again, once.
+UNITS_FORMAT = 2
+
 # The socket can miss a change while it reconnects, so ask for all the units now
 # and then. One request covers every unit of the account.
 REFRESH_S = 30 * 60
@@ -167,7 +171,10 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         Return whether the list is new, which the extras need.
         """
         cached = self._guard.cached("units", self._consumer_id)
-        if cached and not 0 <= time.time() - cached["at"] < UNITS_CACHE_S:
+        if cached and (
+            cached.get("format") != UNITS_FORMAT
+            or not 0 <= time.time() - cached["at"] < UNITS_CACHE_S
+        ):
             cached = None
         if cached:
             groups = cached["groups"]
@@ -175,10 +182,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             # This waits REFRESH_MIN_S, so a restart loop cancels it.
             self._refresh_now.set()
         else:
-            groups = await self._api.async_get_groups()
-            await self._guard.async_cache(
-                "units", self._consumer_id, {"at": time.time(), "groups": groups}
-            )
+            groups = await self._async_get_groups()
         units, skipped = parse_units(groups)
         for unit in units:
             try:
@@ -203,6 +207,16 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             # The next list corrects this too
             await self._async_set_online(cached.get("online", {}))
         return not cached
+
+    async def _async_get_groups(self) -> list[dict[str, Any]]:
+        """Ask for the list of units, and save it for a restart."""
+        groups = await self._api.async_get_groups()
+        await self._guard.async_cache(
+            "units",
+            self._consumer_id,
+            {"at": time.time(), "format": UNITS_FORMAT, "groups": groups},
+        )
+        return groups
 
     @property
     def tells_online(self) -> bool:
@@ -411,10 +425,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
 
     async def _async_refresh(self) -> None:
         """Merge the current state of all units."""
-        groups = await self._api.async_get_groups()
-        await self._guard.async_cache(
-            "units", self._consumer_id, {"at": time.time(), "groups": groups}
-        )
+        groups = await self._async_get_groups()
         units, skipped = parse_units(groups)
         for unit in units:
             if device := self._devices.get(unit.ac_unique_id):

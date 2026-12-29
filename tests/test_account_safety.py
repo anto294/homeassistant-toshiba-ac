@@ -13,6 +13,7 @@ from unittest.mock import patch
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 import pytest
 
 from custom_components.toshiba_ac_link.const import DOMAIN
@@ -85,6 +86,31 @@ def test_fifty_restarts_make_no_login_and_reuse_the_units(run_in_hass) -> None:
 
             assert fake.requests == {**once, "channel": 51}
             assert len(fake.sockets) == 51
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_a_list_saved_by_an_older_version_is_asked_for_once_more(run_in_hass) -> None:
+    """Until 0.3.0 the saved states had no fault code, which decides on a sensor."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            entry = await add_entry(hass)
+            await hass.config_entries.async_unload(entry.entry_id)
+            guard = await guard_module.async_get_guard(hass)
+            cached = guard.cached("units", fake.consumer_id)
+            del cached["format"]
+            unit = cached["groups"][0]["ACList"][0]
+            unit["ACStateData"] = unit["ACStateData"][:20] + "ffffffff1002ffffff"
+            er.async_get(hass).async_remove("binary_sensor.living_room_problem")
+            await guard.async_save_now()
+
+            for _ in range(5):
+                await restart(hass, entry)
+
+            assert hass.states.get("binary_sensor.living_room_problem").state == "off"
+            assert fake.requests["mapping"] == 2
             await unload(hass, entry)
 
     run_in_hass(scenario)
