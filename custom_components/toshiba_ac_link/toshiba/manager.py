@@ -52,9 +52,8 @@ IDENTITY_S = 30 * 24 * 3600
 IDENTITY_RETRY_S = 24 * 3600
 IDENTITIES_PER_LIST = 5
 
-# After this many lists in a row without an answer about the connection of the units,
-# what is known about it is too old to show
-MAX_UNANSWERED = 3
+# What Toshiba told about the connection of the units counts for three lists
+ONLINE_MAX_AGE_S = 100 * 60
 
 FIRST_CONNECTION_WAIT_S = 10
 
@@ -110,9 +109,12 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         self._awaited_echoes: set[str] = set()
         self._echo_timer: asyncio.TimerHandle | None = None
         self._refresh_at_once = False
-        # Whether Toshiba told about the connection of the units, and not too long ago
-        self._online_is_known = False
-        self._unanswered = 0
+        # The units in the last list
+        self._listed: list[ToshibaAcDevice] = []
+        # When Toshiba told about the connection of the units. The timer runs while that
+        # counts.
+        self._online_told_at = 0.0
+        self._online_timer: asyncio.TimerHandle | None = None
 
     # Start and stop
 
@@ -146,6 +148,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Stop everything, which also closes the socket."""
         self._awaited_echoes.clear()
         self._stop_echo_timer()
+        self._stop_online_timer()
         tasks, self._tasks = self._tasks, []
         for task in tasks:
             task.cancel()
@@ -205,10 +208,11 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             # Loading with nothing would stay empty until the next restart
             if not self._devices:
                 raise ToshibaConnectionError("No unit can be read")
+        self._listed = self.devices
         self._apply_identities()
         if cached:
             # The next list corrects this too
-            await self._async_set_online(cached.get("online", {}))
+            await self._async_restore_online(cached.get("online", {}))
         return not cached
 
     async def _async_get_groups(self) -> list[dict[str, Any]]:
@@ -217,14 +221,10 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         await self._guard.async_cache(
             "units",
             self._consumer_id,
-            {
-                "at": time.time(),
-                "format": UNITS_FORMAT,
-                "groups": groups,
-                # A reload can come before the next answer about it
-                "online": self._known_online(),
-            },
+            {"at": time.time(), "format": UNITS_FORMAT, "groups": groups},
         )
+        # A reload can come before the next answer about it
+        self._remember_online()
         return groups
 
     # Extras, which nothing depends on
@@ -236,29 +236,70 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         entities go on working.
         """
         await self._first_connection.wait()
-        await self._async_periodic(lambda: self._async_update_extras(self.devices))
+        await self._async_periodic(self._async_update_extras)
 
-    async def _async_update_extras(self, devices: list[ToshibaAcDevice]) -> None:
-        """Ask for the extras of the units in a list that Toshiba just gave."""
-        await self._async_update_online(devices)
-        await self._async_identify_units(devices)
+    async def _async_update_extras(self) -> None:
+        """Ask for the extras of the units in the last list.
 
-    async def _async_update_online(self, devices: list[ToshibaAcDevice]) -> None:
-        """Ask which units are connected to Toshiba."""
-        try:
-            online = await self._api.async_get_online([d.ac_unique_id for d in devices])
-        except ToshibaBlockedError:
-            # After a refusal, nothing would correct what was known
-            if not self._api.tells_online:
-                await self._async_set_online({})
-            raise
-        if online is not None:
-            self._unanswered = 0
-            await self._async_set_online(online)
+        Not of others, since one that left could be refused, and that counts for all.
+        """
+        listed = self._listed
+        online = await self._api.async_get_online([d.ac_unique_id for d in listed])
+        if online:
+            for device in listed:
+                await device.async_set_online(online.get(device.ac_unique_id))
+            self._keep_online(time.time())
+        await self._async_identify_units(listed)
+
+    def _keep_online(self, told_at: float) -> None:
+        """Let what Toshiba told about the connection of the units count for a while.
+
+        Whatever goes wrong after that, nothing shows a unit as connected for longer.
+        """
+        self._stop_online_timer()
+        self._online_told_at = told_at
+        self._online_timer = self._hass.loop.call_later(
+            max(0, told_at + ONLINE_MAX_AGE_S - time.time()), self._forget_online
+        )
+        self._remember_online()
+
+    def _forget_online(self) -> None:
+        """Show the connection of the units as unknown."""
+        self._online_timer = None
+        for device in self.devices:
+            self._start_short_task(device.async_set_online(None))
+
+    def _stop_online_timer(self) -> None:
+        """Forget nothing for now."""
+        if self._online_timer is not None:
+            self._online_timer.cancel()
+            self._online_timer = None
+
+    async def _async_heard_from(self, device: ToshibaAcDevice) -> None:
+        """Take what a unit publishes as proof that it is connected.
+
+        Only while what Toshiba told counts, since nothing else shows that a unit is
+        gone.
+        """
+        if self._online_timer is not None and not device.online:
+            await device.async_set_online(True)
+            self._remember_online()
+
+    def _remember_online(self) -> None:
+        """Save which units are connected, for a restart that reuses the list."""
+        self._guard.remember_online(
+            self._consumer_id,
+            self._online_told_at,
+            {d.ac_unique_id: d.online for d in self.devices if d.online is not None},
+        )
+
+    async def _async_restore_online(self, saved: dict[str, Any]) -> None:
+        """Take what an earlier run knew about the connection of the units."""
+        if not 0 <= time.time() - saved.get("at", 0) < ONLINE_MAX_AGE_S:
             return
-        self._unanswered += 1
-        if self._unanswered >= MAX_UNANSWERED:
-            await self._async_set_online({})
+        for device in self.devices:
+            await device.async_set_online(saved["units"].get(device.ac_unique_id))
+        self._keep_online(saved["at"])
 
     def _apply_identities(self) -> None:
         """Hand the units the models that the list or an earlier answer told."""
@@ -317,31 +358,6 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             }
             await self._guard.async_cache("identities", self._consumer_id, saved)
             self._set_identity(device, identity)
-
-    async def _async_set_online(self, online: dict[str, bool]) -> None:
-        """Hand this to the units, None to those that it does not name."""
-        self._online_is_known = bool(online)
-        for device in self.devices:
-            await device.async_set_online(online.get(device.ac_unique_id))
-        self._guard.remember_online(self._consumer_id, self._known_online())
-
-    async def _async_heard_from(self, device: ToshibaAcDevice) -> None:
-        """Take what a unit publishes as proof that it is connected.
-
-        Not while Toshiba does not tell about it, since then nothing would show that
-        the unit is gone again.
-        """
-        if self._online_is_known and not device.online:
-            await device.async_set_online(True)
-            self._guard.remember_online(self._consumer_id, self._known_online())
-
-    def _known_online(self) -> dict[str, bool]:
-        """Return which units are connected, for a restart that reuses the list."""
-        return {
-            device.ac_unique_id: device.online
-            for device in self.devices
-            if device.online is not None
-        }
 
     def _build_device(self, unit: UnitInfo) -> ToshibaAcDevice:
         """Return a unit, or raise one of _BAD_DATA_ERRORS."""
@@ -512,10 +528,10 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         """Merge the current state of all units."""
         groups = await self._async_get_groups()
         units, skipped = parse_units(groups)
-        listed = []
+        self._listed = []
         for unit in units:
             if device := self._devices.get(unit.ac_unique_id):
-                listed.append(device)
+                self._listed.append(device)
                 await self._async_update_device(device, unit.state)
                 await device.async_update_details(unit.details)
         self._apply_identities()
@@ -523,10 +539,9 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
         if removed or any(self._is_new_and_readable(unit) for unit in units):
             self._on_units_changed(removed)
             return
-        # Only about the units of this list, since one that left could be refused for
-        # all, and only with the channel open, which a refusal would keep closed
+        # Only with the channel open, which a refusal would keep closed
         if self.connected:
-            await self._async_update_extras(listed)
+            await self._async_update_extras()
 
     def _units_gone_twice(self, units: list[UnitInfo], skipped: int) -> set[str]:
         """Return the known units that two answers in a row did not list.

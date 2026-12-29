@@ -18,6 +18,7 @@ import pytest
 
 from custom_components.toshiba_ac_link.const import DOMAIN
 from custom_components.toshiba_ac_link.toshiba import (
+    api as api_module,
     guard as guard_module,
     manager as manager_module,
 )
@@ -567,11 +568,12 @@ def test_an_extra_that_led_to_a_block_does_not_lead_to_another(
                     await restart(hass, entry)
                     assert entry.state is ConfigEntryState.LOADED
                     await entry.runtime_data._async_refresh()
-                    # Nor does the other extra get to try
                     assert fake.requests["online"] == 1
-                    assert fake.requests["unit"] == 0
                     assert guard_module.REFUSED_S > BLOCK_BASE_S
                     guard = await guard_module.async_get_guard(hass)
+                    # The other extra could have led to the next block
+                    for path in api_module.EXTRA_PATHS:
+                        assert guard.is_refused(fake.consumer_id, path)
                     assert guard._data["block_count"] == 0
                     await unload(hass, entry)
 
@@ -686,12 +688,15 @@ def test_the_extras_wait_for_the_channel(run_in_hass) -> None:
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
+            fake.units = more_units(2)
             fake.refuse_sockets = True
             with (
                 patch(f"{MANAGER}.FIRST_CONNECTION_WAIT_S", 0.05),
                 patch(f"{REALTIME}.RETRY_MIN_S", 0.05),
             ):
                 entry = await add_entry(hass)
+                # Meanwhile a unit leaves, and the extras must be about the last list
+                fake.units.pop()
                 await entry.runtime_data._async_refresh()
                 assert fake.requests["mapping"] == 2
                 assert fake.requests["online"] == 0
@@ -699,7 +704,7 @@ def test_the_extras_wait_for_the_channel(run_in_hass) -> None:
 
                 fake.refuse_sockets = False
                 await wait_until(lambda: fake.requests["unit"] == 1)
-                assert fake.requests["online"] == 1
+                assert fake.asked_online == [["unit-0"]]
                 await unload(hass, entry)
 
     run_in_hass(scenario)
@@ -741,20 +746,42 @@ def test_a_token_rejected_by_the_channel_ends_the_start_without_extras(
     run_in_hass(scenario)
 
 
-def test_a_refusal_ends_what_was_known(run_in_hass) -> None:
-    """Nothing corrects it any more, not even what the unit publishes."""
+@pytest.mark.parametrize(
+    ("name", "status"), [("online", 403), ("online", 503), ("mapping", 500)]
+)
+def test_what_is_known_about_the_connection_grows_old(
+    run_in_hass, name, status
+) -> None:
+    """Whatever went wrong, a unit that is gone must not show as connected for long."""
 
     async def scenario(hass: HomeAssistant) -> None:
         async with run_fake_toshiba() as fake:
-            fake.offline = {UNIT_ID}
-            entry = await add_entry(hass)
-            assert hass.states.get(ONLINE).state == "off"
+            with patch(f"{MANAGER}.ONLINE_MAX_AGE_S", 0.4):
+                entry = await add_entry(hass)
+                assert hass.states.get(ONLINE).state == "on"
 
-            fake.statuses["online"] = 403
-            with pytest.raises(ToshibaBlockedError):
-                await entry.runtime_data._async_refresh()
-            assert hass.states.get(ONLINE).state == "unknown"
-            await unload(hass, entry)
+                fake.statuses[name] = status
+                await entry.runtime_data._async_periodic(
+                    entry.runtime_data._api.async_get_groups
+                    if name == "mapping"
+                    else lambda: entry.runtime_data._api.async_get_online([])
+                )
+                await wait_until(lambda: hass.states.get(ONLINE).state == "unknown")
+
+                # A unit alone cannot renew it, since it could not tell that it left
+                await fake.publish("CMD_HEARTBEAT", {"iTemp": "14"})
+                climate = "climate.living_room"
+                await wait_until(
+                    lambda: (
+                        hass.states.get(climate).attributes["current_temperature"] == 20
+                    )
+                )
+                assert hass.states.get(ONLINE).state == "unknown"
+
+                # Nor can a restart that reuses the list
+                await restart(hass, entry)
+                assert hass.states.get(ONLINE).state == "unknown"
+                await unload(hass, entry)
 
     run_in_hass(scenario)
 
@@ -778,20 +805,9 @@ def test_an_extra_is_asked_for_again_after_a_failure_that_can_pass(
 
             # A failure like that says nothing about the units either
             fake.statuses["online"] = 503
-            for _ in range(manager_module.MAX_UNANSWERED - 1):
-                await entry.runtime_data._async_refresh()
-                assert hass.states.get(ONLINE).state == "on"
-
-            # But what is known grows old, and a unit alone cannot renew it, since
-            # nothing would then show that it is gone
             await entry.runtime_data._async_refresh()
-            assert hass.states.get(ONLINE).state == "unknown"
-            await fake.publish("CMD_HEARTBEAT", {"iTemp": "14"})
-            climate = "climate.living_room"
-            await wait_until(
-                lambda: hass.states.get(climate).attributes["current_temperature"] == 20
-            )
-            assert hass.states.get(ONLINE).state == "unknown"
+            assert fake.requests["online"] == 3
+            assert hass.states.get(ONLINE).state == "on"
             await unload(hass, entry)
 
     run_in_hass(scenario)

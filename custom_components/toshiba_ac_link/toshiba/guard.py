@@ -236,10 +236,10 @@ class ToshibaGuard:
                     unit.update(fields)
         self._store.async_delay_save(lambda: self._data, REMEMBER_DELAY_S)
 
-    def remember_online(self, account: str, online: dict[str, bool]) -> None:
-        """Keep which units are connected with the saved list, for a restart."""
+    def remember_online(self, account: str, at: float, online: dict[str, bool]) -> None:
+        """Keep which units are connected, and since when that is known, for a restart."""
         if cached := self.cached("units", account):
-            cached["online"] = online
+            cached["online"] = {"at": at, "units": online}
             self._store.async_delay_save(lambda: self._data, REMEMBER_DELAY_S)
 
     async def async_save_now(self) -> None:

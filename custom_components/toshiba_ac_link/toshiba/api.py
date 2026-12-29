@@ -406,21 +406,13 @@ class ToshibaApi:
         return groups
 
     @property
-    def tells_online(self) -> bool:
-        """Return whether Toshiba may tell which units are connected to it."""
-        return not self._guard.is_refused(self._login.consumer_id, ONLINE_PATH)
-
-    @property
     def tells_identity(self) -> bool:
         """Return whether Toshiba may tell the model of a unit."""
         return not self._guard.is_refused(self._login.consumer_id, UNIT_PATH)
 
-    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool] | None:
-        """Return which units are connected to Toshiba, as far as it tells.
-
-        None means that this time there was no answer, so what is known still counts.
-        """
-        if not unit_ids or not self.tells_online:
+    async def async_get_online(self, unit_ids: list[str]) -> dict[str, bool]:
+        """Return which units are connected to Toshiba, as far as it tells."""
+        if not unit_ids or self._guard.is_refused(self._login.consumer_id, ONLINE_PATH):
             return {}
         try:
             answer = await self._async_request(
@@ -428,7 +420,7 @@ class ToshibaApi:
             )
         except ToshibaConnectionError as ex:
             _LOGGER.debug("Toshiba does not tell which units are online: %s", ex)
-            return None if self.tells_online else {}
+            return {}
         return {
             unit["DeviceId"]: unit["ConnectionState"].lower() == "connected"
             for unit in (answer if isinstance(answer, list) else [])
