@@ -205,11 +205,13 @@ class ToshibaGuard:
     # Extras, which nothing depends on
 
     def is_refused(self, account: str, path: str) -> bool:
-        """Return whether this extra must not be asked for this account now."""
+        """Return whether this extra must not be asked for this account now.
+
+        However long that is: after a start, a clock can be behind for a while.
+        """
         refused = self._data.get("refused", {})
-        # The limit guards against a clock that was wrong when this was saved
         return any(
-            0 < refused.get(key, {}).get(path, 0) - time.time() <= REFUSED_S
+            refused.get(key, {}).get(path, 0) > time.time()
             for key in (account, ALL_ACCOUNTS)
         )
 

@@ -344,7 +344,7 @@ class ToshibaAcDeviceManager:  # pylint: disable=too-many-instance-attributes
             for device in devices
             if device.details.identity.indoor_model is None
             and isinstance(device.ac_id, str)
-            and not 0 < (again := self._saved_identity(device)[1]) - now <= IDENTITY_S
+            and (again := self._saved_identity(device)[1]) <= now
         ]
         # Those never asked for come first, since one refusal ends this for a week
         due.sort(key=lambda entry: entry[0])

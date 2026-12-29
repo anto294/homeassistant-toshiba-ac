@@ -938,10 +938,28 @@ def test_an_extra_is_tried_again_after_a_week(run_in_hass) -> None:
             await entry.runtime_data._async_refresh()
             assert fake.requests["online"] == 2
 
-            # A clock that was far ahead when it was saved must not end it for longer
-            refused[path] = time.time() + 2 * guard_module.REFUSED_S
+            await unload(hass, entry)
+
+    run_in_hass(scenario)
+
+
+def test_a_clock_that_is_behind_brings_no_extra_back(run_in_hass) -> None:
+    """A computer without a clock of its own starts with an older time."""
+
+    async def scenario(hass: HomeAssistant) -> None:
+        async with run_fake_toshiba() as fake:
+            fake.statuses["online"] = 404
+            entry = await add_entry(hass)
             await entry.runtime_data._async_refresh()
-            assert fake.requests["online"] == 3
+            once = {"online": 1, "unit": 1}
+            assert once.items() <= fake.requests.items()
+
+            for hours in (1, 24 * 365):
+                with patch("time.time", return_value=time.time() - hours * 3600):
+                    await restart(hass, entry)
+                    await extras_done(entry)
+                    await entry.runtime_data._async_refresh()
+            assert once.items() <= fake.requests.items()
             await unload(hass, entry)
 
     run_in_hass(scenario)
