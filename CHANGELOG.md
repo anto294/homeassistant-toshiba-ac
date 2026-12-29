@@ -39,6 +39,10 @@ be tried on a real unit, and the README lists them under "Tested units".
   the log, on units that report it in the older way.
 - A unit that still reported the 8 °C mode in another mode, such as cool, showed the limits
   of that mode, and its next command could set the target to 20 °C.
+- A command about something else, such as the fan speed, no longer ends the 8 °C mode of a
+  unit that does not declare it.
+- When Toshiba answered a request with a 403 or 429, another one that was waiting for its
+  turn could still be sent. The block now counts from the moment of that answer.
 
 ## [0.3.0] - 2026-12-19
 
