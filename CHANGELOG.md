@@ -7,8 +7,18 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
-Most of this comes from reading version 6.13.0 of the Toshiba app. Parts of it could not
-be tried on a real unit, and the README lists them under "Tested units".
+## [0.4.0b1] - 2026-12-29
+
+A beta, because most of it comes from reading version 6.13.0 of the Toshiba app, and much
+could not be tried on a real unit: the README lists it under "Tested units". Two requests
+are new, for the connection and for the model of the units, and whether Toshiba answers
+them for this integration is not known. If it refuses one, that request stops for a week.
+Only a refusal with a 403 or 429 also pauses everything else, for 15 minutes or more, as it
+does for any request.
+
+If you try it, please share the diagnostics file in an issue, ten minutes or more after the
+start, and tell whether the connectivity sensor and the model of your units are right.
+Reports about commercial units, models 5 to 7, are especially welcome.
 
 ### Added
 
