@@ -68,6 +68,15 @@ TARGET_MODES = frozenset(
 )
 COMMERCIAL_TARGET_LEAVING_8C = 18
 
+# The entities are made for these, and a list could lack them for once
+DETAILS_OF_THE_START = (
+    "fix_grill_support",
+    "operation_modes",
+    "has_vanes",
+    "target_limits",
+    "frost_target",
+)
+
 # A commercial unit shows its fault as a letter and a number: 41 is E01, and 61 is F01
 COMMERCIAL_FAULT_LETTERS = "EFHJLP"
 
@@ -177,6 +186,10 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
 
         What decides on the functions of the unit only counts from the next start.
         """
+        details = replace(
+            details,
+            **{name: getattr(self.details, name) for name in DETAILS_OF_THE_START},
+        )
         if details != self.details:
             self.details = details
             await self.state_changed()

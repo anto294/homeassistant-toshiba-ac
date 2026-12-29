@@ -156,17 +156,21 @@ def test_a_new_list_updates_the_details(run_in_hass) -> None:
         async with run_fake_toshiba() as fake:
             entry = await add_entry(hass)
             unit = await the_unit(entry)
-            assert unit.details.operation_modes is None
             told = []
             unit.on_state_changed_callback.add(told.append)
 
             await entry.runtime_data._async_refresh()
             assert not told
 
-            fake.units[0] |= {"OpeMode": "0f"}
+            timer = {"CountingHour": 1, "SettingHour": 250, "IsRunning": True}
+            fake.units[0] |= {"FilterCleaning": timer, "OpeMode": "0f"}
             await entry.runtime_data._async_refresh()
-            assert unit.details.operation_modes == 0x0F
+            assert unit.details.filter_hours_left == 249
             assert told == [unit]
+            # The entities were made without it, so it waits for the next start
+            assert unit.details.operation_modes is None
+            await hass.config_entries.async_reload(entry.entry_id)
+            assert (await the_unit(entry)).details.operation_modes == 0x0F
             await hass.config_entries.async_unload(entry.entry_id)
 
     run_in_hass(scenario)

@@ -365,9 +365,22 @@ async def test_independent_swing_can_be_declared(
     merit, model, adapter, supported
 ) -> None:
     """The app asks for both, the unit and its Wi-Fi adapter."""
-    unit = make_unit(merit=merit, model=model)
-    unit.details = UnitDetails(fix_grill_support=adapter)
+    unit = ToshibaAcDevice(
+        "Unit",
+        "ac",
+        "unit-1",
+        RUNNING_STATE,
+        "5.0.00",
+        merit,
+        model,
+        AsyncMock(),
+        lambda: True,
+        UnitDetails(fix_grill_support=adapter),
+    )
+    assert unit.supports_independent_swing is supported
 
+    # A list that lacks it for once does not take the function away
+    await unit.async_update_details(UnitDetails(fix_grill_support=not adapter))
     assert unit.supports_independent_swing is supported
 
     await unit.set_ac_horizontal_swing_mode(ToshibaAcHorizontalSwingMode.FIXED_2)
