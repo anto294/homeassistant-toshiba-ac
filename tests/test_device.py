@@ -253,6 +253,38 @@ async def test_a_fault_code_reads_as_on_the_remote(model, byte, code) -> None:
     assert unit._send_command.await_args.args[1][20:22] == "ff"
 
 
+@pytest.mark.parametrize(
+    ("modes", "limits", "shown"),
+    [
+        (0x2F, {"AUTO": (20, 26), "COOL": (20, 26), "DRY": (20, 26)}, (18, 29)),
+        (0x2F, dict.fromkeys(("AUTO", "COOL", "DRY", "HEAT"), (20, 26)), (20, 26)),
+        (0x02, {"COOL": (20, 26)}, (20, 26)),
+        # Only the fan, which has no target
+        (0x01, {}, (18, 29)),
+    ],
+)
+async def test_the_range_of_a_commercial_unit_covers_its_modes(
+    modes, limits, shown
+) -> None:
+    """A mode without a target must not widen it."""
+    unit = ToshibaAcDevice(
+        "Unit",
+        "ac",
+        "unit-1",
+        RUNNING_STATE,
+        "5.0.00",
+        "0000",
+        "5",
+        AsyncMock(),
+        lambda: True,
+        UnitDetails(operation_modes=modes, target_limits=limits),
+    )
+
+    assert unit.commercial_range == shown
+    assert make_unit().commercial_range is None
+    assert make_unit().commercial_limits is None
+
+
 async def test_the_led_of_a_unit_without_one_is_left_alone() -> None:
     """The merit string does not list the LED: a unit that has one reports it."""
     unit = make_unit("3042124131640010171bfe0b00001000ff0000")

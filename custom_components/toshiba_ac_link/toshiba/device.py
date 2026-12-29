@@ -63,6 +63,9 @@ TARGET_LEAVING_8C = 20
 # A commercial unit has one frost protection target, sent as it is, and tells the
 # limits of the others. These two are what the app uses without them.
 COMMERCIAL_LIMITS = (18, 29)
+TARGET_MODES = frozenset(
+    {ToshibaAcMode.AUTO, ToshibaAcMode.COOL, ToshibaAcMode.DRY, ToshibaAcMode.HEAT}
+)
 COMMERCIAL_TARGET_LEAVING_8C = 18
 
 # A commercial unit shows its fault as a letter and a number: 41 is E01, and 61 is F01
@@ -431,13 +434,18 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         """Return the limits over all modes, or None if the unit is not commercial.
 
         One action can set a mode and a setpoint, and Home Assistant checks that against
-        the limits from before the action.
+        the limits from before the action. The frost protection only shows its own
+        setpoint, as on the home units.
         """
         if not self._is_commercial:
             return None
         if frost := self._commercial_frost_limits():
             return frost
-        limits = [self._commercial_limits_in(mode) for mode in self._supported.ac_mode]
+        limits = [
+            self._commercial_limits_in(mode)
+            for mode in self._supported.ac_mode
+            if mode in TARGET_MODES
+        ] or [COMMERCIAL_LIMITS]
         return min(low for low, _ in limits), max(high for _, high in limits)
 
     async def set_ac_temperature(self, val: int | float | None) -> None:
