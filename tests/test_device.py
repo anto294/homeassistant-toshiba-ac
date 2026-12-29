@@ -820,6 +820,29 @@ async def test_a_target_in_an_8c_mode_that_is_not_offered(
     assert unit.ac_temperature == target
 
 
+async def test_a_target_in_the_list_alone_offers_no_frost_protection() -> None:
+    """Without the bit for it, the limits of the room show, and a target ends it."""
+    unit = ToshibaAcDevice(
+        "Unit",
+        "ac",
+        "unit-1",
+        "3043084131640410171bfe0b00001002000000",
+        "5.0.00",
+        "0000",
+        "5",
+        AsyncMock(),
+        lambda: True,
+        UnitDetails(frost_target=8),
+    )
+    assert unit.in_8c_mode
+    assert unit.commercial_limits == unit.commercial_range == (18, 29)
+
+    await unit.set_ac_temperature(22)
+
+    state = sent_state(unit)
+    assert (state.ac_merit_a, state.ac_temperature) == (ToshibaAcMeritA.OFF, 22)
+
+
 ENTERED_IN_THE_APP = "ffffffffffff04" + "ff" * 12
 LEFT_IN_THE_APP = "ffffffffffff00" + "ff" * 12
 

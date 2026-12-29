@@ -468,9 +468,19 @@ class ToshibaAcDevice:  # pylint: disable=too-many-public-methods
         return min(low for low, _ in limits), max(high for _, high in limits)
 
     def _commercial_frost_limits(self) -> tuple[int, int] | None:
-        """Return the only setpoint of the frost protection, if it is on."""
+        """Return the only setpoint of the frost protection, if it is on.
+
+        In one that is not offered here, the limits of the room show, and a setpoint of
+        those ends it.
+        """
         target = self.details.frost_target
-        return (target, target) if self.in_8c_mode and target is not None else None
+        if (
+            target is None
+            or not self.in_8c_mode
+            or ToshibaAcMeritA.HEATING_8C not in self._supported.ac_merit_a
+        ):
+            return None
+        return target, target
 
     @property
     def commercial_limits(self) -> tuple[int, int] | None:
